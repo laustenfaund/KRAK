@@ -52,6 +52,13 @@ const ART = {
   magnifier: '<svg viewBox="0 0 26 26" width="24" height="24" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2.4" fill="none"/><path d="M16,16 L23,23" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/></svg>',
 };
 function art(name) { const s = h("span", { class: "art", "aria-hidden": "true" }); s.innerHTML = ART[name]; return s; }
+/* The first picture on the clipboard of a paste, or null (a copied image, or an image file copied in Files). */
+function pastedImage(e) {
+  const cd = e.clipboardData; if (!cd) return null;
+  for (const f of cd.files || []) if (f.type.startsWith("image/")) return f;
+  for (const it of cd.items || []) if (it.kind === "file" && it.type.startsWith("image/")) return it.getAsFile();
+  return null;
+}
 /* A steady, small tilt per item, so things look laid down by hand but don't jump around between visits. */
 function tilt(id, max) { let n = 0; for (const ch of String(id)) n = (n * 31 + ch.charCodeAt(0)) % 1000; return ((n / 1000) * 2 - 1) * max; }
 
@@ -302,14 +309,23 @@ function viewCapture() {
   /* beside the sketchbook: the note card, the photo, and pinning it */
   const text = h("textarea", { id: "capText", placeholder: "write it down…", value: d.text,
     oninput: () => { d.text = text.value; saveDraftSoon(); sync(); } });
-  const photoIn = h("input", { type: "file", accept: "image/*", hidden: true, onchange: async () => {
-    const f = photoIn.files[0]; photoIn.value = ""; if (!f) return;
+  async function setPhoto(f) {
     try {
       const blob = await shrinkPhoto(f);
       await DB.put("blobs", "draft-photo", blob);
       d.hasPhoto = true; photoImg = await blobImg(blob); photoUrl = screenUrl(blob); saveDraftSoon(); paintBg(); sync();
-    } catch (e) { toast("That picture couldn't be opened."); }
+      return true;
+    } catch (e) { toast("That picture couldn't be opened."); return false; }
+  }
+  const photoIn = h("input", { type: "file", accept: "image/*", hidden: true, onchange: () => {
+    const f = photoIn.files[0]; photoIn.value = ""; if (f) setPhoto(f);
   } });
+  /* Ctrl+V with a picture on the clipboard puts it behind the sketch. Pasting text into the note still works as usual. */
+  const onPaste = async e => {
+    const f = pastedImage(e); if (!f) return;
+    e.preventDefault();
+    if (await setPhoto(f)) toast("Photo pasted behind the sketch");
+  };
   const photoBox = h("div", { class: "stack", style: "gap:4px" });
   const saveB = h("button", { class: "stamp big", onclick: saveCapture }, d.editingId ? "SAVE CHANGES" : "PIN TO INBOX");
   const clearB = h("button", { class: "link marker", onclick: async () => {
@@ -324,7 +340,7 @@ function viewCapture() {
       d.hasPhoto
         ? h("button", { class: "polaroid", "aria-label": "Swap the photo", onclick: () => photoIn.click() },
             h("span", { class: "shot" }, photoUrl ? h("img", { src: photoUrl, alt: "" }) : null), h("span", { class: "cap-line" }, "behind the sketch"))
-        : h("button", { class: "polaroid empty-shot", onclick: () => photoIn.click() }, h("span", { class: "shot" }, "+ add a photo"), h("span", { class: "cap-line" }, "shows behind the sketch")),
+        : h("button", { class: "polaroid empty-shot", onclick: () => photoIn.click() }, h("span", { class: "shot" }, "+ add or paste a photo"), h("span", { class: "cap-line" }, "Ctrl+V pastes one")),
       d.hasPhoto ? h("div", { class: "row", style: "gap:4px" },
         h("button", { class: "link", onclick: () => photoIn.click() }, "swap photo"),
         h("button", { class: "link", onclick: async () => {
@@ -365,7 +381,8 @@ function viewCapture() {
 
   const onResize = () => fit();
   window.addEventListener("resize", onResize);
-  screenCleanup = () => window.removeEventListener("resize", onResize);
+  window.addEventListener("paste", onPaste);
+  screenCleanup = () => { window.removeEventListener("resize", onResize); window.removeEventListener("paste", onPaste); };
   requestAnimationFrame(async () => {
     if (d.hasPhoto) { const b = await DB.get("blobs", "draft-photo"); if (b) { photoImg = await blobImg(b); photoUrl = screenUrl(b); sync(); } }
     fit();

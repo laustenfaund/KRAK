@@ -509,8 +509,17 @@ function panelEditor(sec, p, pn) {
   const undoB = h("button", { class: "link", title: "Undo (Ctrl+Z)", "aria-label": "Undo", onclick: doUndo }, art("undo"), "undo");
   const redoB = h("button", { class: "link", title: "Redo (Ctrl+Shift+Z)", "aria-label": "Redo", onclick: doRedo }, "redo", art("redo"));
   function syncBtns() { undoB.disabled = !undo.length; redoB.disabled = !redo.length; }
-  const picIn = h("input", { type: "file", accept: "image/*", hidden: true, onchange: async () => {
-    const f = picIn.files[0]; picIn.value = ""; if (!f) return;
+  const picIn = h("input", { type: "file", accept: "image/*", hidden: true, onchange: () => {
+    const f = picIn.files[0]; picIn.value = ""; if (f) addPicture(f);
+  } });
+  /* Ctrl+V with a picture on the clipboard adds it to the selected sheet, ready to move. */
+  const onPaste = e => {
+    if ($("#dlg").open || (e.target.closest && e.target.closest("input, textarea"))) return;
+    const f = pastedImage(e); if (!f) return;
+    e.preventDefault(); addPicture(f);
+  };
+  window.addEventListener("paste", onPaste);
+  async function addPicture(f) {
     const l = activeLayer();
     if (!l.visible) { toast("This sheet is hidden. Show it to add a picture."); return; }
     try {
@@ -522,7 +531,7 @@ function panelEditor(sec, p, pn) {
       l.items.push({ t: "img", id, cx: pn.w / 2, cy: pn.h / 2, w: Math.round(bmp.width * sc), h: Math.round(bmp.height * sc), r: 0 });
       paintLayer(l); PT.tool = "move"; sel = id; drawTools(); changed();
     } catch (e) { toast("That picture couldn't be opened."); }
-  } });
+  }
   function drawTools() {
     const tb = (id, a, label, key) => h("button", { class: "tool", "aria-pressed": String(PT.tool === id), title: `${label} (${key})`, onclick: () => setTool(id) }, art(a), label);
     const sizeT = PT.tool === "eraser" ? "eraser" : "pen";
@@ -544,7 +553,7 @@ function panelEditor(sec, p, pn) {
         h("button", { class: "switch", "aria-pressed": String(PT.snap), title: "Snap lines to the ruler: toward the vanishing points, or level and upright (S)", onclick: () => { PT.snap = !PT.snap; drawTools(); } },
           h("span", { class: "track", "aria-hidden": "true" }, h("span", { class: "knob" })), "snap to ruler")) : null,
       PT.tool === "move" ? h("div", { class: "part" },
-        h("button", { class: "link", onclick: () => picIn.click() }, "+ add a picture"),
+        h("button", { class: "link", onclick: () => picIn.click() }, "+ add a picture"), h("span", { class: "small" }, "or paste one: Ctrl+V"),
         selItem() ? h("button", { class: "link marker", onclick: deleteSelected }, art("bin"), "into the bin")
           : h("span", { class: "small" }, "pictures on the selected sheet can be moved, resized (corners) and turned (round handle)")) : null,
       PT.tool === "guides" ? h("div", { class: "part" },
@@ -623,7 +632,7 @@ function panelEditor(sec, p, pn) {
 
   return () => {
     resizeObs.disconnect(); cancelAnimationFrame(raf); raf = 0;
-    window.removeEventListener("keydown", onKey); window.removeEventListener("keyup", onKeyUp);
+    window.removeEventListener("keydown", onKey); window.removeEventListener("keyup", onKeyUp); window.removeEventListener("paste", onPaste);
     if (deleted) return;
     const live = new Set(); for (const l of pn.layers) for (const it of l.items) if (it.t === "img") live.add(it.id);
     flush().then(saveThumb).then(async () => {
@@ -637,7 +646,7 @@ function shortcutsDialog() {
   const dlg = $("#dlg");
   const rows = [["B", "Nib pen"], ["E", "Eraser (press again for the pen)"], ["V", "Knife: move pictures"], ["G", "Ruler: perspective"], ["S", "Snap to ruler on / off"],
     ["[  ]", "Lighter / heavier line, or smaller / bigger eraser"], ["Ctrl Z", "Undo"], ["Ctrl Shift Z  or  Ctrl Y", "Redo"], ["Space + drag", "Pan"],
-    ["Ctrl +  /  Ctrl −", "Zoom in / out"], ["Ctrl 0", "Fit the panel"], ["Delete", "Delete the selected picture"], ["?", "This list"]];
+    ["Ctrl +  /  Ctrl −", "Zoom in / out"], ["Ctrl 0", "Fit the panel"], ["Ctrl V", "Paste a picture onto the selected sheet"], ["Delete", "Put the selected picture in the bin"], ["?", "This list"]];
   dlg.onclose = null;
   dlg.replaceChildren(h("div", { class: "dlg" },
     h("div", { class: "row between" }, h("h2", null, "keyboard shortcuts"), h("button", { class: "link", onclick: () => dlg.close() }, "close")),

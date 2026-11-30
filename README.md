@@ -26,7 +26,7 @@ A storyboarding app for comics: catch ideas, plan beats, sketch panels and lay o
 
 ## What's in Phase 1
 
-- **Capture**: a sketch sheet that fills the screen. Pens (fine, medium, bold), eraser, three inks (ink, blue pencil, red), undo and redo. Stylus pressure is used when available, and the palm is ignored once a stylus has touched the screen. Scroll down for a note, a photo (shown behind the sketch), and **Save to Inbox**. Unsaved work is kept if the app closes.
+- **Capture**: a sketch sheet that fills the screen. Pens (fine, medium, bold), eraser, three inks (ink, blue pencil, red), undo and redo. Stylus pressure is used when available, and the palm is ignored once a stylus has touched the screen. A note, a photo behind the sketch (add one, or paste with Ctrl+V), and **Pin to inbox**. Unsaved work is kept if the app closes.
 - **Inbox**: every saved idea, newest first. Open one to view it, edit it, or delete it.
 - **Projects**: create, rename and delete comics. Each project has its own page size: US comic, Manga, Webtoon (vertical strip), Square, or Custom. On a wide screen the Inbox sits beside the project list.
 
@@ -43,7 +43,7 @@ Everything is stored in Chrome on this Chromebook. Export a backup now and then.
 - **Pen and eraser** with stylus pressure, a size slider, and **Smoothing** (0–10) to steady shaky lines.
 - **Guides**: 1-, 2- or 3-point perspective. Drag the numbered points and the horizon. Guides show on screen only.
 - **Snap**: lines straighten toward the nearest vanishing point, or horizontal / vertical.
-- **Pictures** (Move tool): add a picture to the selected layer, then move, resize (corners) or turn it (round handle). It stays inside the panel frame.
+- **Pictures** (Move tool): add or paste (Ctrl+V) a picture onto the selected sheet, then move, resize (corners) or turn it (round handle). It stays inside the panel frame.
 - **View**: fingers pan and pinch-zoom (they never draw); trackpad scroll and pinch; Space + drag; zoom buttons. A circle shows where the pen will draw.
 - **Keyboard**: B pen, E eraser, V move, G guides, S snap, [ ] size, Ctrl+Z / Ctrl+Shift+Z undo and redo, Ctrl + / − / 0 zoom. Press ? for the list.
 - **Backup** now includes panels and their pictures.
