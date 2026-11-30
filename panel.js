@@ -4,7 +4,7 @@
    Everything is stored in panel units: the long side is PANEL_LONG units.
    Layers are listed bottom first (index 0 is the bottom). A layer holds strokes and pictures, in drawing order.
    This file loads before app.js and only uses app.js names inside functions. */
-const PANEL_LONG = 2400, MAX_LAYERS = 4, ROUGH_INK = "#5FA8D3";
+const PANEL_LONG = 2400, MAX_LAYERS = 4, ROUGH_INK = "#7FA3B3", PAPER = "#E8E2D4";
 const SHAPES = [
   { id: "square", name: "Square", w: 1, h: 1 },
   { id: "4x3", name: "Landscape", w: 4, h: 3 },
@@ -17,7 +17,7 @@ const SHAPES = [
 ];
 const unitsFor = (rw, rh) => rw >= rh ? { w: PANEL_LONG, h: Math.round(PANEL_LONG * rh / rw) } : { w: Math.round(PANEL_LONG * rw / rh), h: PANEL_LONG };
 const ratioLabel = pn => `${+pn.ratio[0].toFixed(2)} : ${+pn.ratio[1].toFixed(2)}`;
-const newLayer = n => ({ id: uid(), name: "Layer " + n, visible: true, opacity: 1, rough: false, items: [] });
+const newLayer = n => ({ id: uid(), name: "Sheet " + n, visible: true, opacity: 1, rough: false, items: [] });
 const panelKey = id => "panel:" + id;
 const loadPanel = id => DB.get("kv", panelKey(id));
 const savePanel = pn => DB.put("kv", panelKey(pn.id), pn);
@@ -43,16 +43,20 @@ async function shrinkPicture(file, max) {
 /* ---------- panel list and new-panel dialog (on the project page) ---------- */
 function panelsSection(p) {
   const ids = p.panels || [];
-  return h("div", { class: "card", style: "cursor:default; padding:14px 16px" },
-    h("div", { class: "row between" }, h("h3", null, "Panels"), h("button", { class: "btn small primary", onclick: () => newPanelDialog(p) }, "New panel")),
-    h("p", { class: "small muted", style: "margin:6px 0 12px" }, "Each panel has its own shape and up to 4 layers."),
-    ids.length ? h("div", { class: "grid" }, ids.map(id => panelCard(p, id))) : h("div", { class: "empty" }, "No panels yet."));
+  return h("section", { class: "loose", "aria-label": "Loose panels" },
+    h("div", { class: "row", style: "gap:16px" }, h("h2", null, "loose panels"), h("span", { class: "small muted" }, "each has its own shape and up to 4 sheets")),
+    h("div", { class: "loose-grid" }, ids.map(id => panelCard(p, id)),
+      h("button", { class: "new-panel", onclick: () => newPanelDialog(p) }, "+ new loose panel")));
 }
 function panelCard(p, id) {
-  const thumb = h("div", { class: "thumb", "data-pthumb": id }), name = h("div", { class: "t" }, "…"), shape = h("div", null);
-  loadPanel(id).then(pn => { if (pn) { name.textContent = pn.name; shape.textContent = ratioLabel(pn); } else name.textContent = "Missing panel"; });
+  const thumb = h("span", { class: "thumb", "data-pthumb": id }), label = h("span", { class: "label" }, "…");
+  loadPanel(id).then(pn => {
+    if (!pn) { label.textContent = "missing panel"; return; }
+    label.textContent = pn.name + " · " + ratioLabel(pn); thumb.style.aspectRatio = pn.w + " / " + pn.h;
+  });
   DB.get("blobs", "pthumb:" + id).then(b => { if (b) thumb.replaceChildren(h("img", { src: screenUrl(b), alt: "" })); });
-  return h("button", { class: "card", onclick: () => go(`#k/${p.id}/${id}`) }, thumb, h("div", { class: "meta" }, name, shape));
+  return h("button", { class: "panel-card", style: `transform:rotate(${tilt(id, 2.5)}deg)`, onclick: () => go(`#k/${p.id}/${id}`) },
+    h("span", { class: "tape", "aria-hidden": "true" }), thumb, label);
 }
 function newPanelDialog(p) {
   const dlg = $("#dlg");
@@ -86,13 +90,13 @@ function newPanelDialog(p) {
   };
   dlg.onclose = null;
   dlg.replaceChildren(h("form", { class: "dlg", method: "dialog", onsubmit: e => { e.preventDefault(); submit(); } },
-    h("h2", null, "New panel"),
-    h("div", null, h("label", { class: "lbl", for: "pnName" }, "Name"), name),
-    h("div", null, h("label", { class: "lbl" }, "Shape"), shapes),
+    h("h2", null, "a new loose panel"),
+    h("div", null, h("label", { class: "lbl", for: "pnName" }, "NAME"), name),
+    h("div", null, h("label", { class: "lbl" }, "SHAPE"), shapes),
     customRow,
-    h("p", { class: "small muted", style: "margin:0" }, "The shape is fixed once the panel is made."),
-    h("div", { class: "row end" }, h("button", { type: "button", class: "btn ghost", onclick: () => dlg.close() }, "Cancel"),
-      h("button", { type: "submit", class: "btn primary" }, "Create"))));
+    h("p", { class: "muted", style: "margin:0" }, "The shape is fixed once the panel is made."),
+    h("div", { class: "row end" }, h("button", { type: "button", class: "link", onclick: () => dlg.close() }, "cancel"),
+      h("button", { type: "submit", class: "stamp" }, "CUT IT"))));
   dlg.showModal(); name.focus();
 }
 
@@ -125,9 +129,10 @@ function panelEditor(sec, p, pn) {
 
   const cv = h("canvas", { class: "pcv", tabindex: "0", role: "img", "aria-label": "Panel: " + pn.name });
   const stage = h("div", { class: "pstage" }, cv);
-  const tools = h("div", { class: "ptools", role: "toolbar", "aria-label": "Drawing tools" });
-  const layersBox = h("div", { class: "players", "aria-label": "Layers" });
-  const title = h("h2", { style: "flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap" }, pn.name);
+  const tools = h("aside", { class: "tray", role: "toolbar", "aria-label": "Drawing tools" });
+  const layersBox = h("aside", { class: "sheets", "aria-label": "Sheets (layers)" });
+  const onSheet = h("span", { class: "small" });
+  const title = h("span", { class: "tag", style: "font-size:19px; max-width:40vw; overflow:hidden; text-overflow:ellipsis; white-space:nowrap" }, pn.name);
 
   const activeLayer = () => pn.layers.find(l => l.id === pn.active) || pn.layers[pn.layers.length - 1];
   const kick = () => { dirty = true; if (!raf) raf = requestAnimationFrame(frame); };
@@ -184,8 +189,9 @@ function panelEditor(sec, p, pn) {
     dirty = false;
     const ctx = cv.getContext("2d");
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, sw, sh);
+    ctx.save(); ctx.shadowColor = "rgba(0,0,0,.55)"; ctx.shadowBlur = 26; ctx.shadowOffsetY = 12;
+    ctx.fillStyle = PAPER; ctx.fillRect(view.ox, view.oy, pn.w * view.s, pn.h * view.s); ctx.restore();
     ctx.save(); ctx.translate(view.ox, view.oy); ctx.scale(view.s, view.s);
-    ctx.fillStyle = "#FFFFFF"; ctx.fillRect(0, 0, pn.w, pn.h);
     ctx.beginPath(); ctx.rect(0, 0, pn.w, pn.h); ctx.clip();
     ctx.imageSmoothingQuality = "high";
     for (const l of pn.layers) if (l.visible) { ctx.globalAlpha = l.opacity; ctx.drawImage(layerCanvas(l), 0, 0); }
@@ -196,14 +202,14 @@ function panelEditor(sec, p, pn) {
     }
     if (pn.persp.mode) drawGuides(ctx);
     ctx.restore();
-    ctx.lineWidth = 1.5; ctx.strokeStyle = "#1A1714"; ctx.strokeRect(view.ox, view.oy, pn.w * view.s, pn.h * view.s);
+    ctx.lineWidth = 4; ctx.strokeStyle = "#141110"; ctx.strokeRect(view.ox - 2, view.oy - 2, pn.w * view.s + 4, pn.h * view.s + 4);
     if (PT.tool === "guides" && pn.persp.mode) drawGuideHandles(ctx);
     if (PT.tool === "move" && sel) drawSelection(ctx);
     if (hover && (PT.tool === "pen" || PT.tool === "eraser") && !spaceDown && (!act || act.kind === "draw")) {
       const r = Math.max(1.5, (PT.tool === "eraser" ? PT.size.eraser : PT.size.pen * 0.85) / 2 * view.s);
       ctx.beginPath(); ctx.arc(hover[0], hover[1], r, 0, Math.PI * 2);
       ctx.lineWidth = 3; ctx.strokeStyle = "rgba(255,255,255,.85)"; ctx.stroke();
-      ctx.lineWidth = 1; ctx.strokeStyle = "#1A1714"; ctx.stroke();
+      ctx.lineWidth = 1; ctx.strokeStyle = "#141110"; ctx.stroke();
     }
   }
 
@@ -221,25 +227,28 @@ function panelEditor(sec, p, pn) {
     if (old.length === mode) for (let i = 0; i < mode; i++) d[i] = old[i];
     pn.persp.mode = mode; pn.persp.vps = mode ? d : [];
     if (mode && PT.tool !== "guides") PT.tool = "guides";
+    if (mode) showPins();
     drawTools(); changed();
   }
   function drawGuides(ctx) {
     const { mode, vps, hy } = pn.persp, far = PANEL_LONG * 6;
-    ctx.lineWidth = 1.2 / view.s; ctx.strokeStyle = "rgba(200,50,30,.28)";
+    ctx.lineWidth = 1.2 / view.s; ctx.strokeStyle = "rgba(95,135,152,.45)";
     ctx.beginPath();
     for (const v of vps.slice(0, mode)) for (let i = 0; i < RAYS; i++) {
       const a = i / RAYS * Math.PI * 2; ctx.moveTo(v[0], v[1]); ctx.lineTo(v[0] + Math.cos(a) * far, v[1] + Math.sin(a) * far);
     }
     ctx.stroke();
-    ctx.lineWidth = 2 / view.s; ctx.strokeStyle = "rgba(200,50,30,.6)";
+    ctx.lineWidth = 2 / view.s; ctx.strokeStyle = "rgba(95,135,152,.9)"; ctx.setLineDash([10 / view.s, 6 / view.s]);
     ctx.beginPath(); ctx.moveTo(-far, hy); ctx.lineTo(far, hy); ctx.stroke();
   }
+  /* Vanishing points are pushpins stuck in the table. */
   function drawGuideHandles(ctx) {
     pn.persp.vps.slice(0, pn.persp.mode).forEach((v, i) => {
-      const s = toS(v);
-      ctx.beginPath(); ctx.arc(s[0], s[1], 9, 0, Math.PI * 2);
-      ctx.fillStyle = "#C8321E"; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = "#FFFFFF"; ctx.stroke();
-      ctx.fillStyle = "#FFFFFF"; ctx.font = "bold 11px system-ui"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(String(i + 1), s[0], s[1] + 0.5);
+      const [x, y] = toS(v);
+      ctx.beginPath(); ctx.ellipse(x + 5, y + 10, 12, 5, 0, 0, Math.PI * 2); ctx.fillStyle = "rgba(0,0,0,.45)"; ctx.fill();
+      ctx.beginPath(); ctx.arc(x, y, 12, 0, Math.PI * 2); ctx.fillStyle = "#8E3B32"; ctx.fill();
+      ctx.beginPath(); ctx.arc(x - 4, y - 4, 4, 0, Math.PI * 2); ctx.fillStyle = "rgba(255,240,220,.45)"; ctx.fill();
+      ctx.fillStyle = "#EDE5D3"; ctx.font = "15px Bangers, Impact, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(String(i + 1), x, y + 1);
     });
   }
   function guideHit(sp) {
@@ -274,10 +283,10 @@ function panelEditor(sec, p, pn) {
   function drawSelection(ctx) {
     const it = selItem(); if (!it) return;
     const k = corners(it), rh = rotHandle(it), top = [(k[0][0] + k[1][0]) / 2, (k[0][1] + k[1][1]) / 2];
-    ctx.lineWidth = 1.5; ctx.strokeStyle = "#C8321E"; ctx.setLineDash([6, 4]);
+    ctx.lineWidth = 1.5; ctx.strokeStyle = "#8E3B32"; ctx.setLineDash([6, 4]);
     ctx.beginPath(); k.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.closePath(); ctx.stroke();
     ctx.setLineDash([]); ctx.beginPath(); ctx.moveTo(top[0], top[1]); ctx.lineTo(rh[0], rh[1]); ctx.stroke();
-    ctx.fillStyle = "#FFFFFF";
+    ctx.fillStyle = "#EDE5D3";
     for (const q of k) { ctx.fillRect(q[0] - 6, q[1] - 6, 12, 12); ctx.strokeRect(q[0] - 6, q[1] - 6, 12, 12); }
     ctx.beginPath(); ctx.arc(rh[0], rh[1], 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   }
@@ -315,7 +324,7 @@ function panelEditor(sec, p, pn) {
   }
   function startStroke(e, u, eraser) {
     const l = activeLayer();
-    if (!l.visible) { toast("This layer is hidden. Show it to draw on it."); return false; }
+    if (!l.visible) { toast("This sheet is hidden. Show it to draw on it."); return false; }
     pushUndo();
     const ink = INKS.find(i => i.id === PT.ink) || INKS[0];
     act = { kind: "draw", id: e.pointerId, l, sm: u.slice(), raw: [], dir: null, snap: PT.snap && !eraser,
@@ -335,6 +344,14 @@ function panelEditor(sec, p, pn) {
   function fit() {
     fitS = Math.min((sw - 32) / pn.w, (sh - 32) / pn.h);
     view = { s: fitS, ox: (sw - pn.w * fitS) / 2, oy: (sh - pn.h * fitS) / 2 }; kick();
+  }
+  /* Zoom out just enough that the panel and every vanishing point are in view. */
+  function showPins() {
+    const pts = [[0, 0], [pn.w, pn.h], ...pn.persp.vps.slice(0, pn.persp.mode)];
+    const x0 = Math.min(...pts.map(q => q[0])), x1 = Math.max(...pts.map(q => q[0])), y0 = Math.min(...pts.map(q => q[1])), y1 = Math.max(...pts.map(q => q[1]));
+    const s = Math.min(view.s, (sw - 80) / (x1 - x0), (sh - 80) / (y1 - y0));
+    if (s >= view.s && x0 * view.s + view.ox >= 30 && x1 * view.s + view.ox <= sw - 30 && y0 * view.s + view.oy >= 30 && y1 * view.s + view.oy <= sh - 30) return;
+    view = { s, ox: (sw - (x1 + x0) * s) / 2, oy: (sh - (y1 + y0) * s) / 2 }; kick();
   }
   function zoomAt(sp, f) {
     const s = clamp(view.s * f, fitS * 0.15, fitS * 8); f = s / view.s;
@@ -474,7 +491,7 @@ function panelEditor(sec, p, pn) {
   async function saveThumb() {
     const sc = Math.min(1, 480 / Math.max(pn.w, pn.h)), c = document.createElement("canvas");
     c.width = Math.round(pn.w * sc); c.height = Math.round(pn.h * sc);
-    const ctx = c.getContext("2d"); ctx.fillStyle = "#FFFFFF"; ctx.fillRect(0, 0, c.width, c.height);
+    const ctx = c.getContext("2d"); ctx.fillStyle = PAPER; ctx.fillRect(0, 0, c.width, c.height);
     for (const l of pn.layers) if (l.visible) { ctx.globalAlpha = l.opacity; ctx.drawImage(layerCanvas(l), 0, 0, c.width, c.height); }
     const b = await canvasBlob(c, "image/jpeg", 0.85);
     await DB.put("blobs", "pthumb:" + pn.id, b);
@@ -489,13 +506,13 @@ function panelEditor(sec, p, pn) {
     const l = activeLayer(); pushUndo();
     l.items = l.items.filter(x => x.id !== sel); sel = null; paintLayer(l); drawTools(); changed();
   }
-  const undoB = h("button", { class: "btn small", title: "Undo (Ctrl+Z)", onclick: doUndo }, "Undo");
-  const redoB = h("button", { class: "btn small", title: "Redo (Ctrl+Shift+Z)", onclick: doRedo }, "Redo");
+  const undoB = h("button", { class: "link", title: "Undo (Ctrl+Z)", "aria-label": "Undo", onclick: doUndo }, art("undo"), "undo");
+  const redoB = h("button", { class: "link", title: "Redo (Ctrl+Shift+Z)", "aria-label": "Redo", onclick: doRedo }, "redo", art("redo"));
   function syncBtns() { undoB.disabled = !undo.length; redoB.disabled = !redo.length; }
   const picIn = h("input", { type: "file", accept: "image/*", hidden: true, onchange: async () => {
     const f = picIn.files[0]; picIn.value = ""; if (!f) return;
     const l = activeLayer();
-    if (!l.visible) { toast("This layer is hidden. Show it to add a picture."); return; }
+    if (!l.visible) { toast("This sheet is hidden. Show it to add a picture."); return; }
     try {
       const blob = await shrinkPicture(f, PANEL_LONG), bmp = await createImageBitmap(blob), id = uid();
       await DB.put("blobs", "img:" + id, blob);
@@ -507,96 +524,100 @@ function panelEditor(sec, p, pn) {
     } catch (e) { toast("That picture couldn't be opened."); }
   } });
   function drawTools() {
-    const tb = (id, label, key) => h("button", { class: "btn small" + (PT.tool === id ? " on" : ""), "aria-pressed": String(PT.tool === id), title: `${label} (${key})`, onclick: () => setTool(id) }, label);
+    const tb = (id, a, label, key) => h("button", { class: "tool", "aria-pressed": String(PT.tool === id), title: `${label} (${key})`, onclick: () => setTool(id) }, art(a), label);
     const sizeT = PT.tool === "eraser" ? "eraser" : "pen";
-    const sizeIn = h("input", { type: "range", min: "1", max: "200", value: PT.size[sizeT], "aria-label": "Size",
-      oninput: () => { PT.size[sizeT] = +sizeIn.value; sizeOut.textContent = sizeIn.value; kick(); } });
-    const sizeOut = h("span", { class: "num" }, PT.size[sizeT]);
-    const smoothIn = h("input", { type: "range", min: "0", max: "10", value: PT.smooth, "aria-label": "Line smoothing",
-      oninput: () => { PT.smooth = +smoothIn.value; smoothOut.textContent = smoothIn.value; } });
-    const smoothOut = h("span", { class: "num" }, PT.smooth);
+    const dotOf = v => Math.max(3, Math.min(30, v * 0.6));
+    const sizeDot = h("i", { style: "display:inline-block; border-radius:50%; background:var(--cream); vertical-align:middle" });
+    const showDot = () => { const d = dotOf(PT.size[sizeT]); sizeDot.style.width = sizeDot.style.height = d + "px"; };
+    const sizeIn = h("input", { type: "range", min: "1", max: "200", value: PT.size[sizeT], "aria-label": sizeT === "eraser" ? "Eraser size" : "Line weight",
+      oninput: () => { PT.size[sizeT] = +sizeIn.value; showDot(); kick(); } });
+    showDot();
+    const smoothIn = h("input", { type: "range", min: "0", max: "10", value: PT.smooth, "aria-label": "Steady hand", oninput: () => { PT.smooth = +smoothIn.value; } });
     tools.replaceChildren(
-      tb("pen", "Pen", "B"), tb("eraser", "Eraser", "E"), tb("move", "Move", "V"), tb("guides", "Guides", "G"),
-      h("span", { class: "sep" }),
-      (PT.tool === "pen" || PT.tool === "eraser") ? [
-        h("label", { class: "inl" }, PT.tool === "eraser" ? "Eraser size" : "Pen size", sizeIn, sizeOut),
-        PT.tool === "pen" ? INKS.map(i => h("button", { class: "swatch" + (PT.ink === i.id ? " on" : ""), style: `background:${i.color}`, title: i.label, "aria-label": i.label, "aria-pressed": String(PT.ink === i.id),
-          onclick: () => { PT.ink = i.id; drawTools(); } })) : null,
-        h("label", { class: "inl" }, "Smoothing", smoothIn, smoothOut),
-        h("button", { class: "btn small" + (PT.snap ? " on" : ""), "aria-pressed": String(PT.snap), title: "Snap lines to guides, or to horizontal and vertical (S)", onclick: () => { PT.snap = !PT.snap; drawTools(); } }, "Snap"),
-      ] : null,
-      PT.tool === "move" ? [
-        h("button", { class: "btn small", onclick: () => picIn.click() }, "Add picture"),
-        selItem() ? h("button", { class: "btn small danger", onclick: deleteSelected }, "Delete picture") : h("span", { class: "small muted" }, "Pictures on the selected layer can be moved, resized and turned."),
-      ] : null,
-      PT.tool === "guides" ? [
-        h("span", { class: "small muted" }, "Perspective"),
-        [0, 1, 2, 3].map(m => h("button", { class: "btn small" + (pn.persp.mode === m ? " on" : ""), "aria-pressed": String(pn.persp.mode === m), onclick: () => setPersp(m) }, m ? m + "-point" : "Off")),
-        pn.persp.mode ? h("span", { class: "small muted" }, "Drag the numbered points and the horizon line.") : null,
-      ] : null,
-      h("span", { class: "sep" }), undoB, redoB,
-      h("span", { class: "sep" }),
-      h("button", { class: "btn small", title: "Zoom out (Ctrl −)", "aria-label": "Zoom out", onclick: () => zoomAt(center(), 0.8) }, "−"),
-      h("button", { class: "btn small", title: "Fit (Ctrl 0)", onclick: fit }, "Fit"),
-      h("button", { class: "btn small", title: "Zoom in (Ctrl +)", "aria-label": "Zoom in", onclick: () => zoomAt(center(), 1.25) }, "+"),
-      h("button", { class: "btn small ghost", title: "Keyboard shortcuts (?)", onclick: shortcutsDialog }, "Keys"),
+      h("span", { class: "tag" }, "TOOLS"),
+      tb("pen", "nib", "nib pen", "B"), tb("eraser", "eraser", "eraser", "E"), tb("move", "knife", "knife · move pictures", "V"), tb("guides", "ruler", "ruler · perspective", "G"),
+      (PT.tool === "pen" || PT.tool === "eraser") ? h("div", { class: "part" },
+        h("label", null, h("span", null, PT.tool === "eraser" ? "eraser size " : "line weight ", sizeDot), sizeIn),
+        PT.tool === "pen" ? h("div", { class: "jars" }, INKS.map(i => h("button", { class: "jar", title: i.label, "aria-label": i.label, "aria-pressed": String(PT.ink === i.id),
+          onclick: () => { PT.ink = i.id; drawTools(); } }, h("span", { class: "lid", style: `background:${i.lid}` }), h("span", { class: "pot", style: `background:${i.pot}` })))) : null,
+        h("label", null, "steady hand", smoothIn),
+        h("button", { class: "switch", "aria-pressed": String(PT.snap), title: "Snap lines to the ruler: toward the vanishing points, or level and upright (S)", onclick: () => { PT.snap = !PT.snap; drawTools(); } },
+          h("span", { class: "track", "aria-hidden": "true" }, h("span", { class: "knob" })), "snap to ruler")) : null,
+      PT.tool === "move" ? h("div", { class: "part" },
+        h("button", { class: "link", onclick: () => picIn.click() }, "+ add a picture"),
+        selItem() ? h("button", { class: "link marker", onclick: deleteSelected }, art("bin"), "into the bin")
+          : h("span", { class: "small" }, "pictures on the selected sheet can be moved, resized (corners) and turned (round handle)")) : null,
+      PT.tool === "guides" ? h("div", { class: "part" },
+        h("span", { class: "small" }, "perspective"),
+        h("div", { class: "row", style: "gap:4px" }, [0, 1, 2, 3].map(m => h("button", { class: "btn small" + (pn.persp.mode === m ? " on" : ""), "aria-pressed": String(pn.persp.mode === m), onclick: () => setPersp(m) }, m ? m + "-point" : "off"))),
+        pn.persp.mode ? h("span", { class: "small" }, "drag the pushpins and the horizon line") : null) : null,
       picIn);
     cv.style.cursor = spaceDown ? "grab" : PT.tool === "pen" || PT.tool === "eraser" ? "none" : "";
     syncBtns();
   }
 
-  /* ----- layers panel (top layer listed first) ----- */
+  /* ----- sheets: the layers, as tracing paper, top sheet listed first ----- */
   function drawLayers() {
     const n = pn.layers.length;
+    onSheet.textContent = "drawing on: " + activeLayer().name;
     const row = (l, i) => {
       const on = l.id === pn.active;
-      const op = h("input", { type: "range", min: "0", max: "100", value: Math.round(l.opacity * 100), "aria-label": "Opacity of " + l.name,
+      const edit = fn => () => { pushUndo(); fn(); drawLayers(); changed(); };
+      const eye = h("button", { class: "eye", "aria-pressed": String(l.visible), "aria-label": (l.visible ? "Hide " : "Show ") + l.name, title: l.visible ? "Hide this sheet" : "Show this sheet",
+        onclick: edit(() => { l.visible = !l.visible; kick(); }) }, art(l.visible ? "eyeOpen" : "eyeShut"));
+      if (!on) return h("div", { class: "sheet-row" + (l.rough ? " rough" : "") }, eye,
+        h("button", { class: "nm", onclick: () => { pn.active = l.id; sel = null; drawLayers(); drawTools(); kick(); changed(); } }, l.name,
+          !l.visible ? h("span", { class: "small" }, " (hidden)") : l.opacity < 1 ? h("span", { class: "small" }, ` ${Math.round(l.opacity * 100)}%`) : null),
+        l.rough ? h("span", { class: "roughtag" }, "rough") : null);
+      const op = h("input", { type: "range", min: "0", max: "100", value: Math.round(l.opacity * 100), "aria-label": "How see-through " + l.name + " is",
         onpointerdown: () => pushUndo(), onkeydown: () => pushUndo(),
         oninput: () => { l.opacity = +op.value / 100; opOut.textContent = op.value + "%"; kick(); }, onchange: changed });
       const opOut = h("span", { class: "num" }, Math.round(l.opacity * 100) + "%");
-      const edit = fn => () => { pushUndo(); fn(); drawLayers(); changed(); };
-      return h("div", { class: "lrow" + (on ? " on" : "") },
-        h("div", { class: "top" },
-          h("button", { class: "btn small ghost", "aria-pressed": String(l.visible), title: l.visible ? "Hide layer" : "Show layer", onclick: edit(() => { l.visible = !l.visible; kick(); }) }, l.visible ? "Hide" : "Show"),
-          h("button", { class: "nm", "aria-current": on ? "true" : null, onclick: () => { pn.active = l.id; sel = null; drawLayers(); drawTools(); kick(); changed(); } }, l.name),
-          l.rough ? h("span", { class: "tag", title: "Rough layer: drawn in blue pencil, left out when the panel is flattened" }, "Rough") : null,
-          !l.visible ? h("span", { class: "small muted" }, "hidden") : null),
-        on ? h("div", { class: "more" },
-          h("label", { class: "inl" }, "Opacity", op, opOut),
-          h("button", { class: "btn small" + (l.rough ? " on" : ""), "aria-pressed": String(l.rough), title: "Rough layer: drawn in blue pencil, left out when the panel is flattened",
-            onclick: edit(() => { l.rough = !l.rough; paintLayer(l); }) }, "Rough"),
-          h("button", { class: "btn small", disabled: i === n - 1, title: "Move up", onclick: edit(() => { pn.layers.splice(i, 1); pn.layers.splice(i + 1, 0, l); kick(); }) }, "Up"),
-          h("button", { class: "btn small", disabled: i === 0, title: "Move down", onclick: edit(() => { pn.layers.splice(i, 1); pn.layers.splice(i - 1, 0, l); kick(); }) }, "Down"),
-          h("button", { class: "btn small", onclick: () => { const nm = prompt("Layer name", l.name); if (nm && nm.trim()) edit(() => { l.name = nm.trim().slice(0, 40); })(); } }, "Rename"),
-          h("button", { class: "btn small danger", disabled: n === 1, onclick: () => {
-            if (!confirm(`Delete "${l.name}" and everything on it?`)) return;
+      return h("div", { class: "sheet-row on" + (l.rough ? " rough" : "") },
+        h("div", { class: "line" }, eye, h("span", { class: "nm", "aria-current": "true" }, l.name), l.rough ? h("span", { class: "roughtag" }, "rough") : null),
+        h("label", null, "see-through", op, opOut),
+        h("div", { class: "acts" },
+          h("button", { disabled: i === n - 1, "aria-label": "Move sheet up", onclick: edit(() => { pn.layers.splice(i, 1); pn.layers.splice(i + 1, 0, l); kick(); }) }, "up"),
+          h("button", { disabled: i === 0, "aria-label": "Move sheet down", onclick: edit(() => { pn.layers.splice(i, 1); pn.layers.splice(i - 1, 0, l); kick(); }) }, "down"),
+          h("button", { "aria-pressed": String(l.rough), title: "Rough sheet: drawn in blue pencil, left out when the panel is flattened", onclick: edit(() => { l.rough = !l.rough; paintLayer(l); }) }, "rough"),
+          h("button", { onclick: () => { const nm = prompt("Sheet name", l.name); if (nm && nm.trim()) edit(() => { l.name = nm.trim().slice(0, 40); })(); } }, "rename"),
+          h("button", { class: "tear", disabled: n === 1, onclick: () => {
+            if (!confirm(`Tear off "${l.name}" and everything on it?`)) return;
             edit(() => { pn.layers.splice(i, 1); pn.active = pn.layers[Math.min(i, pn.layers.length - 1)].id; sel = null; drawTools(); kick(); })();
-          } }, "Delete")) : null);
+          } }, "tear off")));
     };
     layersBox.replaceChildren(
-      h("div", { class: "row between" }, h("h3", null, `Layers ${n}/${MAX_LAYERS}`),
-        h("button", { class: "btn small", disabled: n >= MAX_LAYERS, onclick: () => {
+      h("div", { class: "row between" }, h("span", { class: "tag" }, `SHEETS · ${n} of ${MAX_LAYERS}`),
+        h("button", { class: "link", disabled: n >= MAX_LAYERS, onclick: () => {
           pushUndo();
-          const used = new Set(pn.layers.map(l => l.name)); let k = 1; while (used.has("Layer " + k)) k++;
+          const used = new Set(pn.layers.map(l => l.name)); let k = 1; while (used.has("Sheet " + k)) k++;
           const l = newLayer(k), at = pn.layers.indexOf(activeLayer()) + 1;
           pn.layers.splice(at, 0, l); pn.active = l.id; sel = null; drawLayers(); drawTools(); changed();
-        } }, "Add layer")),
-      pn.layers.map((l, i) => row(l, i)).reverse(),
-      h("p", { class: "small muted", style: "margin:4px 0 0" }, "Drawing goes on the selected layer. New layers go above it."));
+        } }, "+ sheet")),
+      h("span", { class: "small", style: "margin-top:-4px" }, "top sheet first · 4 is the most · new sheets go above the selected one"),
+      pn.layers.map((l, i) => row(l, i)).reverse());
   }
 
   /* ----- header and layout ----- */
-  const back = h("button", { class: "btn ghost small", onclick: () => go("#p/" + p.id) }, "‹ " + p.name);
-  const header = h("div", { class: "row", style: "gap:10px" }, back, title, h("span", { class: "small muted" }, ratioLabel(pn)),
-    h("button", { class: "btn ghost small", onclick: () => { const nm = prompt("Panel name", pn.name); if (nm && nm.trim()) { pn.name = nm.trim().slice(0, 60); title.textContent = pn.name; changed(); } } }, "Rename"),
-    h("button", { class: "btn ghost small danger", onclick: async () => {
-      if (!confirm(`Delete "${pn.name}"? This can't be undone.`)) return;
+  $("#where").textContent = "";
+  const header = h("div", { class: "ped-head" },
+    h("button", { class: "link", onclick: () => go("#p/" + p.id) }, "‹ " + p.name), title, h("span", { class: "small" }, ratioLabel(pn)), onSheet,
+    h("button", { class: "link", onclick: () => { const nm = prompt("Panel name", pn.name); if (nm && nm.trim()) { pn.name = nm.trim().slice(0, 60); title.textContent = pn.name; changed(); } } }, "rename"),
+    h("button", { class: "link marker", onclick: async () => {
+      if (!confirm(`Tear up "${pn.name}"? This can't be undone.`)) return;
       deleted = true; clearTimeout(saveT);
       await deletePanelData(pn.id);
       p.panels = (p.panels || []).filter(x => x !== pn.id); p.updated = Date.now(); await saveProjects();
       go("#p/" + p.id);
-    } }, "Delete"));
-  sec.replaceChildren(header, tools, h("div", { class: "pmain" }, stage, layersBox));
+    } }, "tear it up"));
+  const foot = h("div", { class: "ped-foot" },
+    h("div", { class: "row", style: "gap:0" }, undoB, redoB),
+    h("div", { class: "row", style: "gap:2px" }, art("magnifier"),
+      h("button", { class: "link", title: "Zoom out (Ctrl −)", "aria-label": "Zoom out", style: "font-size:24px", onclick: () => zoomAt(center(), 0.8) }, "−"),
+      h("button", { class: "link", title: "Fit (Ctrl 0)", onclick: fit }, "fit"),
+      h("button", { class: "link", title: "Zoom in (Ctrl +)", "aria-label": "Zoom in", style: "font-size:24px", onclick: () => zoomAt(center(), 1.25) }, "+")),
+    h("button", { class: "link", title: "Keyboard shortcuts (?)", onclick: shortcutsDialog }, "keys"));
+  sec.replaceChildren(header, h("div", { class: "ped-body" }, tools, h("div", { class: "ped-center" }, stage, foot), layersBox));
   drawTools(); drawLayers(); paintAll();
   resizeObs.observe(stage);
 
@@ -614,13 +635,13 @@ function panelEditor(sec, p, pn) {
 
 function shortcutsDialog() {
   const dlg = $("#dlg");
-  const rows = [["B", "Pen"], ["E", "Eraser (press again for pen)"], ["V", "Move pictures"], ["G", "Perspective guides"], ["S", "Snap on / off"],
-    ["[  ]", "Smaller / bigger pen or eraser"], ["Ctrl Z", "Undo"], ["Ctrl Shift Z  or  Ctrl Y", "Redo"], ["Space + drag", "Pan"],
+  const rows = [["B", "Nib pen"], ["E", "Eraser (press again for the pen)"], ["V", "Knife: move pictures"], ["G", "Ruler: perspective"], ["S", "Snap to ruler on / off"],
+    ["[  ]", "Lighter / heavier line, or smaller / bigger eraser"], ["Ctrl Z", "Undo"], ["Ctrl Shift Z  or  Ctrl Y", "Redo"], ["Space + drag", "Pan"],
     ["Ctrl +  /  Ctrl −", "Zoom in / out"], ["Ctrl 0", "Fit the panel"], ["Delete", "Delete the selected picture"], ["?", "This list"]];
   dlg.onclose = null;
   dlg.replaceChildren(h("div", { class: "dlg" },
-    h("div", { class: "row between" }, h("h2", null, "Keyboard shortcuts"), h("button", { class: "btn ghost small", onclick: () => dlg.close() }, "Close")),
+    h("div", { class: "row between" }, h("h2", null, "keyboard shortcuts"), h("button", { class: "link", onclick: () => dlg.close() }, "close")),
     h("table", { class: "keys" }, rows.map(([k, v]) => h("tr", null, h("th", null, k), h("td", null, v)))),
-    h("p", { class: "small muted", style: "margin:0" }, "Fingers on the screen pan, and pinch to zoom; they never draw. A pen's eraser end erases. On a trackpad, scroll to pan and pinch to zoom.")));
+    h("p", { class: "muted", style: "margin:0" }, "Fingers on the screen pan, and pinch to zoom; they never draw. A pen's eraser end erases. On a trackpad, scroll to pan and pinch to zoom.")));
   dlg.showModal();
 }

@@ -38,7 +38,7 @@ Everything is stored in Chrome on this Chromebook. Export a backup now and then.
 ## What's in Phase 3
 
 - **Panels** (inside a project): each panel has its own shape — Square, Landscape, Portrait, Wide, Panorama, Tall, Strip, or any custom ratio. The shape is fixed once the panel is made. Panels made from a page layout come with the page phase.
-- **Layers**: up to 4 per panel, all in the panel's shape. Add, hide, set opacity, move up or down, rename, delete. Any layer can be at the bottom. Drawing goes on the selected layer.
+- **Sheets** (layers): up to 4 per panel, all in the panel's shape. Add, hide, set opacity, move up or down, rename, delete. Any layer can be at the bottom. Drawing goes on the selected layer.
 - **Rough layer**: mark a layer Rough and it draws in blue pencil; it will be left out when a panel is flattened.
 - **Pen and eraser** with stylus pressure, a size slider, and **Smoothing** (0–10) to steady shaky lines.
 - **Guides**: 1-, 2- or 3-point perspective. Drag the numbered points and the horizon. Guides show on screen only.
@@ -47,6 +47,12 @@ Everything is stored in Chrome on this Chromebook. Export a backup now and then.
 - **View**: fingers pan and pinch-zoom (they never draw); trackpad scroll and pinch; Space + drag; zoom buttons. A circle shows where the pen will draw.
 - **Keyboard**: B pen, E eraser, V move, G guides, S snap, [ ] size, Ctrl+Z / Ctrl+Shift+Z undo and redo, Ctrl + / − / 0 zoom. Press ? for the list.
 - **Backup** now includes panels and their pictures.
+
+## The look (2026-11-30)
+
+Everything sits on a comic artist's drawing table at night, under one warm lamp: noir, but subdued rather than black and white. Tools are drawn as the real thing (pencils, nib pen, eraser, knife, ruler, ink jars); sections are rubber stamps (CAPTURE, INBOX, COMICS); ideas are index cards and polaroids on a cork board; comics are stacks of pages in their own shape; a comic's panels lie loose on the table; layers are tracing-paper **sheets**. Fonts (Bangers, Gochi Hand, Permanent Marker) ship in `fonts/`, so nothing loads from other sites.
+
+Words used in the app: pin to inbox, toss it, back to the sketchbook, pin it back, into the bin, shred it (a comic), tear it up (a panel), tear off (a sheet).
 
 ## Notes for development
 

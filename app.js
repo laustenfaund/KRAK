@@ -33,6 +33,28 @@ function toast(msg) {
 const canvasBlob = (c, type = "image/png", q) => new Promise(res => c.toBlob(res, type, q));
 const loadImg = src => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
 
+/* ---------- drawn tools and icons (fixed artwork, never user content) ---------- */
+const T = (body) => `<svg viewBox="0 0 168 22" width="150" height="20" aria-hidden="true">${body}</svg>`;
+const ART = {
+  pencil: T('<polygon points="20,6 4,11 20,16" fill="#BFAF90"/><polygon points="4,11 10,9 10,13" fill="#3A3A3A"/><rect x="20" y="6" width="124" height="10" fill="#B8973E"/><rect x="20" y="9" width="124" height="1.5" fill="#9C7E2E"/><rect x="144" y="6" width="9" height="10" fill="#8F8F8F"/><rect x="153" y="6" width="11" height="10" rx="2" fill="#B0908D"/>'),
+  bluePencil: T('<polygon points="20,6 4,11 20,16" fill="#BFAF90"/><polygon points="4,11 10,9 10,13" fill="#4F7484"/><rect x="20" y="6" width="132" height="10" fill="#7FA3B3"/><rect x="20" y="9" width="132" height="1.5" fill="#6890A1"/><rect x="152" y="6" width="12" height="10" fill="#34505C"/>'),
+  redPencil: T('<polygon points="20,6 4,11 20,16" fill="#BFAF90"/><polygon points="4,11 10,9 10,13" fill="#6E3028"/><rect x="20" y="6" width="132" height="10" fill="#9A4136"/><rect x="20" y="9" width="132" height="1.5" fill="#7E3229"/><rect x="152" y="6" width="12" height="10" fill="#5E2A23"/>'),
+  nib: T('<polygon points="2,11 22,7 26,11 22,15" fill="#B5B9BD"/><line x1="4" y1="11" x2="22" y2="11" stroke="#555" stroke-width="1"/><rect x="26" y="7" width="12" height="8" fill="#7D8287"/><rect x="38" y="6" width="126" height="10" rx="5" fill="#141110"/>'),
+  eraser: T('<path d="M8,12 C8,4 30,3 44,6 C58,9 62,18 46,19 C30,20 8,20 8,12 Z" fill="#7E7E7C"/><path d="M16,10 C24,8 34,9 40,11" stroke="#666664" stroke-width="1.5" fill="none"/>'),
+  ruler: T('<rect x="2" y="4" width="162" height="14" fill="rgba(180,205,215,0.45)" stroke="#7FA3B3" stroke-width="1"/><path d="M12,4 v6 M22,4 v4 M32,4 v6 M42,4 v4 M52,4 v6 M62,4 v4 M72,4 v6 M82,4 v4 M92,4 v6 M102,4 v4 M112,4 v6 M122,4 v4 M132,4 v6 M142,4 v4 M152,4 v6" stroke="#34505C" stroke-width="1"/>'),
+  knife: T('<polygon points="2,11 26,6 26,16" fill="#CDD0D3" stroke="#7D8287" stroke-width="1"/><rect x="26" y="6" width="10" height="10" fill="#7D8287"/><rect x="36" y="6" width="110" height="10" rx="2" fill="#A3A8AC"/><path d="M46,6 v10 M54,6 v10 M62,6 v10 M70,6 v10" stroke="#7D8287" stroke-width="1"/>'),
+  undo: '<svg viewBox="0 0 22 18" width="22" height="18" aria-hidden="true"><path d="M8,3 L3,8 L8,13 M3,8 C10,8 17,8 19,15" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round"/></svg>',
+  redo: '<svg viewBox="0 0 22 18" width="22" height="18" aria-hidden="true"><path d="M14,3 L19,8 L14,13 M19,8 C12,8 5,8 3,15" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round"/></svg>',
+  bin: '<svg viewBox="0 0 20 22" width="20" height="22" aria-hidden="true"><path d="M3,6 L17,6 L15,21 L5,21 Z M1,4 L19,4 M7,4 L7,1 L13,1 L13,4" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round"/></svg>',
+  shredder: '<svg viewBox="0 0 22 22" width="22" height="22" aria-hidden="true"><path d="M3,8 L19,8 L19,12 L3,12 Z M5,12 L5,21 M9,12 L9,21 M13,12 L13,21 M17,12 L17,21 M6,8 L6,2 L16,2 L16,8" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/></svg>',
+  eyeOpen: '<svg viewBox="0 0 26 18" width="26" height="18" aria-hidden="true"><path d="M2,9 C7,2 19,2 24,9 C19,16 7,16 2,9 Z" stroke="#141110" stroke-width="2" fill="none"/><circle cx="13" cy="9" r="3.5" fill="#141110"/></svg>',
+  eyeShut: '<svg viewBox="0 0 26 18" width="26" height="18" aria-hidden="true"><path d="M2,9 C7,2 19,2 24,9 C19,16 7,16 2,9 Z" stroke="#141110" stroke-width="2" fill="none"/><path d="M3,16 L23,2" stroke="#141110" stroke-width="2.2"/></svg>',
+  magnifier: '<svg viewBox="0 0 26 26" width="24" height="24" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2.4" fill="none"/><path d="M16,16 L23,23" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/></svg>',
+};
+function art(name) { const s = h("span", { class: "art", "aria-hidden": "true" }); s.innerHTML = ART[name]; return s; }
+/* A steady, small tilt per item, so things look laid down by hand but don't jump around between visits. */
+function tilt(id, max) { let n = 0; for (const ch of String(id)) n = (n * 31 + ch.charCodeAt(0)) % 1000; return ((n / 1000) * 2 - 1) * max; }
+
 /* ---------- storage (IndexedDB, with in-memory fallback) ---------- */
 /* All apps share laustenfaund.github.io, so every name here starts with "krak-". */
 const DB = {
@@ -86,18 +108,13 @@ const SIZES = [
 ];
 const sizeLabel = s => s.preset === "webtoon" ? "Webtoon · vertical strip, 800 px wide"
   : `${(SIZES.find(x => x.preset === s.preset) || {}).name || "Custom"} · ${+s.w.toFixed(3)} × ${+s.h.toFixed(3)} in`;
-function shapeEl(size, box = 54, boxH = 70) {
-  const s = size.preset === "webtoon" ? { w: 1, h: 2.6 } : size; // a strip has no fixed height
-  const sc = Math.min(box / s.w, boxH / s.h) * 0.9;
-  return h("div", { class: "pshape", "aria-hidden": "true" }, h("i", { style: `width:${Math.round(s.w * sc)}px;height:${Math.round(s.h * sc)}px` }));
-}
 
 /* ---------- drawing ---------- */
 const PENS = { fine: 2, medium: 4.5, bold: 9 };
 const INKS = [
-  { id: "ink", color: "#1A1714", label: "Ink" },
-  { id: "blue", color: "#5FA8D3", label: "Blue pencil" },
-  { id: "red", color: "#C8321E", label: "Red" },
+  { id: "ink", color: "#141110", label: "Black ink", lid: "#2A2A2A", pot: "linear-gradient(90deg, #0E0C0B, #2E2A27 40%, #0E0C0B)" },
+  { id: "blue", color: "#7FA3B3", label: "Blue pencil", lid: "#34505C", pot: "linear-gradient(90deg, #4F7484, #7FA3B3 40%, #4F7484)" },
+  { id: "red", color: "#9A4136", label: "Red", lid: "#4A221D", pot: "linear-gradient(90deg, #5E2A23, #9A4136 40%, #5E2A23)" },
 ];
 const tool = { pen: "medium", ink: "ink", eraser: false };
 const strokeWidth = (st, pr) => st.s * (st.e ? 2.4 : 0.35 + 0.9 * pr);
@@ -119,7 +136,7 @@ function drawFit(ctx, img, w, h) {
   ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
 }
 /* Render an item (or draft) at the given scale. bg: paper colour or null for transparent. */
-async function renderItem(it, scale, { photo = true, sketch = true, bg = "#FFFFFF", photoImg } = {}) {
+async function renderItem(it, scale, { photo = true, sketch = true, bg = "#ECE6D8", photoImg } = {}) {
   const c = document.createElement("canvas");
   c.width = Math.max(1, Math.round(it.w * scale)); c.height = Math.max(1, Math.round(it.h * scale));
   const ctx = c.getContext("2d");
@@ -171,11 +188,11 @@ window.addEventListener("hashchange", route);
 
 function renderNav() {
   const cur = S.view === "project" || S.view === "panel" ? "projects" : S.view;
-  const tab = (id, label, extra) => h("button", { "aria-current": cur === id ? "page" : null, onclick: () => go("#" + id) }, label, extra);
+  const stamp = (id, label, ink) => h("button", { class: "stamp" + (ink ? " ink" : ""), "aria-current": cur === id ? "page" : null, onclick: () => go("#" + id) }, label);
   $("#nav").replaceChildren(
-    tab("capture", "Capture"),
-    tab("inbox", "Inbox", S.inbox.length ? h("span", { class: "badge" }, S.inbox.length) : null),
-    tab("projects", "Projects"));
+    stamp("capture", "CAPTURE"),
+    stamp("inbox", S.inbox.length ? "INBOX · " + S.inbox.length : "INBOX"),
+    stamp("projects", "COMICS", true));
 }
 let screenCleanup = null;
 function render() {
@@ -183,13 +200,14 @@ function render() {
   freeScreenUrls();
   renderNav();
   $("#topActions").replaceChildren();
+  const where = $("#where"), n = S.inbox.length;
   const main = $("#main");
-  if (S.view === "capture") main.replaceChildren(viewCapture());
-  else if (S.view === "inbox") main.replaceChildren(viewInbox());
-  else if (S.view === "project") main.replaceChildren(viewProject());
-  else if (S.view === "panel") main.replaceChildren(viewPanel());
-  else main.replaceChildren(viewProjects());
-  $("#topActions").append(h("button", { class: "btn ghost", onclick: backupDialog }, "Backup"));
+  if (S.view === "capture") { where.textContent = "catch the idea before it's gone"; main.replaceChildren(viewCapture()); }
+  else if (S.view === "inbox") { where.textContent = n ? `${n} idea${n === 1 ? "" : "s"} on the board` : "the board is empty"; main.replaceChildren(viewInbox()); }
+  else if (S.view === "project") { where.textContent = ""; main.replaceChildren(viewProject()); }
+  else if (S.view === "panel") { where.textContent = ""; main.replaceChildren(viewPanel()); }
+  else { where.textContent = "your comics"; main.replaceChildren(viewProjects()); }
+  $("#topActions").append(h("button", { class: "link marker", onclick: backupDialog }, "backup"));
   window.scrollTo(0, 0);
 }
 
@@ -201,12 +219,11 @@ function viewCapture() {
   const inkC = h("canvas", { class: "ink", role: "img", "aria-label": "Sketch canvas" });
   sheet.append(bgC, inkC);
   const stage = h("div", { class: "stage" }, sheet);
-  let photoImg = null, scale = 1, dpr = 1;
+  let photoImg = null, photoUrl = null, scale = 1, dpr = 1;
 
   function paintBg() {
     const ctx = bgC.getContext("2d");
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = "#FFFFFF"; ctx.fillRect(0, 0, bgC.width, bgC.height);
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, bgC.width, bgC.height);
     if (photoImg) drawFit(ctx, photoImg, bgC.width, bgC.height);
   }
   function paintInk() {
@@ -262,49 +279,57 @@ function viewCapture() {
   inkC.addEventListener("pointerup", end);
   inkC.addEventListener("pointercancel", end);
 
-  /* toolbar */
-  const tools = h("div", { class: "cap-tools", role: "toolbar", "aria-label": "Drawing tools" });
-  const undoB = h("button", { class: "btn small", onclick: () => { if (d.strokes.length) { d.redo.push(d.strokes.pop()); paintInk(); saveDraftSoon(); sync(); } } }, "Undo");
-  const redoB = h("button", { class: "btn small", onclick: () => { if (d.redo.length) { d.strokes.push(d.redo.pop()); paintInk(); saveDraftSoon(); sync(); } } }, "Redo");
+  /* the pencil tray */
+  const tools = h("aside", { class: "tray", role: "toolbar", "aria-label": "Pencils" });
+  const undoB = h("button", { class: "link", "aria-label": "Undo", onclick: () => { if (d.strokes.length) { d.redo.push(d.strokes.pop()); paintInk(); saveDraftSoon(); sync(); } } }, art("undo"), "undo");
+  const redoB = h("button", { class: "link", "aria-label": "Redo", onclick: () => { if (d.redo.length) { d.strokes.push(d.redo.pop()); paintInk(); saveDraftSoon(); sync(); } } }, "redo", art("redo"));
+  const PENCILS = [["ink", "pencil", "pencil"], ["blue", "bluePencil", "blue pencil"], ["red", "redPencil", "red pencil"]];
   function drawTools() {
     tools.replaceChildren(
-      Object.keys(PENS).map(k => h("button", { class: "btn small" + (!tool.eraser && tool.pen === k ? " on" : ""), "aria-pressed": String(!tool.eraser && tool.pen === k),
-        onclick: () => { tool.pen = k; tool.eraser = false; drawTools(); } }, k[0].toUpperCase() + k.slice(1))),
-      h("button", { class: "btn small" + (tool.eraser ? " on" : ""), "aria-pressed": String(tool.eraser), onclick: () => { tool.eraser = !tool.eraser; drawTools(); } }, "Eraser"),
-      h("span", { class: "sep" }),
-      INKS.map(i => h("button", { class: "swatch" + (tool.ink === i.id ? " on" : ""), style: `background:${i.color}`, title: i.label, "aria-label": i.label, "aria-pressed": String(tool.ink === i.id),
-        onclick: () => { tool.ink = i.id; tool.eraser = false; drawTools(); } })),
-      h("span", { class: "sep" }), undoB, redoB);
+      h("span", { class: "tag" }, "PENCILS"),
+      PENCILS.map(([ink, a, label]) => h("button", { class: "tool", "aria-pressed": String(!tool.eraser && tool.ink === ink),
+        onclick: () => { tool.ink = ink; tool.eraser = false; drawTools(); } }, art(a), label)),
+      h("button", { class: "tool", "aria-pressed": String(tool.eraser), onclick: () => { tool.eraser = !tool.eraser; drawTools(); } }, art("eraser"), "eraser"),
+      h("div", { class: "part" },
+        h("span", { class: "small" }, "line weight"),
+        h("div", { class: "weights", role: "radiogroup", "aria-label": "Line weight" },
+          Object.keys(PENS).map((k, i) => h("button", { type: "button", class: "dot", role: "radio", "aria-checked": String(tool.pen === k), "aria-label": k,
+            onclick: () => { tool.pen = k; drawTools(); } }, h("i", { style: `width:${[4, 9, 15][i]}px;height:${[4, 9, 15][i]}px` })))),
+        h("div", { class: "row", style: "gap:0" }, undoB, redoB)));
+    sync();
   }
-  drawTools();
 
-  /* below the canvas: text, photo, save */
-  const text = h("textarea", { class: "field", id: "capText", placeholder: "Write the idea…", value: d.text,
+  /* beside the sketchbook: the note card, the photo, and pinning it */
+  const text = h("textarea", { id: "capText", placeholder: "write it down…", value: d.text,
     oninput: () => { d.text = text.value; saveDraftSoon(); sync(); } });
   const photoIn = h("input", { type: "file", accept: "image/*", hidden: true, onchange: async () => {
     const f = photoIn.files[0]; photoIn.value = ""; if (!f) return;
     try {
       const blob = await shrinkPhoto(f);
       await DB.put("blobs", "draft-photo", blob);
-      d.hasPhoto = true; photoImg = await blobImg(blob); saveDraftSoon(); paintBg(); sync();
+      d.hasPhoto = true; photoImg = await blobImg(blob); photoUrl = screenUrl(blob); saveDraftSoon(); paintBg(); sync();
     } catch (e) { toast("That picture couldn't be opened."); }
   } });
-  const photoRow = h("div", { class: "photo-row" });
-  const saveB = h("button", { class: "btn primary", onclick: saveCapture }, d.editingId ? "Save changes" : "Save to Inbox");
-  const clearB = h("button", { class: "btn ghost danger", onclick: async () => {
-    if (!confirm(d.editingId ? "Stop editing? Changes since you opened it are discarded." : "Clear this sketch, text and photo?")) return;
+  const photoBox = h("div", { class: "stack", style: "gap:4px" });
+  const saveB = h("button", { class: "stamp big", onclick: saveCapture }, d.editingId ? "SAVE CHANGES" : "PIN TO INBOX");
+  const clearB = h("button", { class: "link marker", onclick: async () => {
+    if (!confirm(d.editingId ? "Stop editing? Changes since you opened it are thrown away." : "Toss this sketch, note and photo?")) return;
     await resetDraft(); render();
-  } }, d.editingId ? "Cancel edit" : "Clear");
+  } }, d.editingId ? "stop editing" : "toss it");
 
   function sync() {
     undoB.disabled = !d.strokes.length; redoB.disabled = !d.redo.length;
     saveB.disabled = !(d.strokes.length || d.text.trim() || d.hasPhoto);
-    photoRow.replaceChildren(
-      h("button", { class: "btn", onclick: () => photoIn.click() }, d.hasPhoto ? "Replace photo" : "Add photo"),
-      d.hasPhoto ? h("button", { class: "btn ghost", onclick: async () => {
-        d.hasPhoto = false; photoImg = null; await DB.del("blobs", "draft-photo"); saveDraftSoon(); paintBg(); sync();
-      } }, "Remove photo") : null,
-      d.hasPhoto ? h("span", { class: "small muted" }, "Shown behind the sketch") : null);
+    photoBox.replaceChildren(
+      d.hasPhoto
+        ? h("button", { class: "polaroid", "aria-label": "Swap the photo", onclick: () => photoIn.click() },
+            h("span", { class: "shot" }, photoUrl ? h("img", { src: photoUrl, alt: "" }) : null), h("span", { class: "cap-line" }, "behind the sketch"))
+        : h("button", { class: "polaroid empty-shot", onclick: () => photoIn.click() }, h("span", { class: "shot" }, "+ add a photo"), h("span", { class: "cap-line" }, "shows behind the sketch")),
+      d.hasPhoto ? h("div", { class: "row", style: "gap:4px" },
+        h("button", { class: "link", onclick: () => photoIn.click() }, "swap photo"),
+        h("button", { class: "link", onclick: async () => {
+          d.hasPhoto = false; photoImg = null; photoUrl = null; await DB.del("blobs", "draft-photo"); saveDraftSoon(); paintBg(); sync();
+        } }, "take it off")) : null);
   }
 
   async function saveCapture() {
@@ -324,27 +349,39 @@ function viewCapture() {
       await saveInbox();
       const wasEdit = !!d.editingId;
       await resetDraft();
-      toast(DB.mem ? "Saved until this tab closes" : wasEdit ? "Saved" : "Saved to Inbox");
+      toast(DB.mem ? "Pinned until this tab closes" : wasEdit ? "Saved" : "Pinned to the inbox");
       if (wasEdit) go("#inbox"); else render();
     } catch (e) { saveB.disabled = false; toast("Couldn't save. Try again."); }
   }
+
+  /* the latest ideas, pinned on a cork strip */
+  const latest = S.inbox.slice(0, 3);
+  const cork = h("aside", { class: "cork", "aria-label": "Latest in the inbox" },
+    h("span", { class: "tag", style: "align-self:flex-start" }, S.inbox.length ? "INBOX · " + S.inbox.length : "INBOX"),
+    latest.length ? latest.map((it, i) => h("button", { class: "mini", style: `transform:rotate(${tilt(it.id, 2.5)}deg)`, onclick: () => openItem(it) },
+      h("span", { class: "pin c" + i, "aria-hidden": "true" }), (it.text || "").split("\n")[0] || "sketch", h("small", null, fmtDate(it.created) + " · " + fmtTime(it.created))))
+      : h("span", { class: "small", style: "color:var(--cream-hi)" }, "nothing pinned yet"),
+    h("button", { class: "link", style: "align-self:flex-end", onclick: () => go("#inbox") }, "open the inbox →"));
 
   const onResize = () => fit();
   window.addEventListener("resize", onResize);
   screenCleanup = () => window.removeEventListener("resize", onResize);
   requestAnimationFrame(async () => {
-    if (d.hasPhoto) photoImg = await blobImg(await DB.get("blobs", "draft-photo"));
+    if (d.hasPhoto) { const b = await DB.get("blobs", "draft-photo"); if (b) { photoImg = await blobImg(b); photoUrl = screenUrl(b); sync(); } }
     fit();
   });
-  sync();
+  drawTools();
 
-  return h("section", { "aria-label": "Capture" },
-    tools, stage,
-    h("div", { class: "cap-more stack" },
-      d.editingId ? h("p", { class: "small muted", style: "margin:0" }, "Editing an Inbox idea.") : null,
-      h("div", null, h("label", { class: "lbl", for: "capText" }, "Note"), text),
-      photoRow, photoIn,
-      h("div", { class: "row between" }, clearB, saveB)));
+  return h("section", { class: "cap", "aria-label": "Capture" },
+    tools,
+    h("div", { class: "book" }, h("div", { class: "cover", "aria-hidden": "true" }),
+      h("div", { class: "spiral", "aria-hidden": "true" }, Array.from({ length: 14 }, () => h("i"))), stage),
+    h("div", { class: "cap-side" },
+      d.editingId ? h("span", { class: "small", style: "color:var(--cream-hi)" }, "editing an idea from the inbox") : null,
+      h("div", { class: "note-card" }, h("label", { class: "lbl", for: "capText" }, "THE IDEA"), text),
+      photoBox, photoIn,
+      h("div", { class: "row between" }, clearB, saveB)),
+    cork);
 }
 async function resetDraft() {
   S.draft = newDraft();
@@ -352,25 +389,22 @@ async function resetDraft() {
   await DB.put("kv", "draft", S.draft);
 }
 
-/* ---------- inbox ---------- */
-function inboxCard(it) {
-  const thumb = h("div", { class: "thumb" });
-  if (it.hasSketch || it.hasPhoto) DB.get("blobs", "thumb:" + it.id).then(b => { if (b) thumb.replaceChildren(h("img", { src: screenUrl(b), alt: "" })); });
-  else thumb.append(h("div", { class: "txt" }, it.text));
-  const first = it.text.split("\n")[0];
-  return h("button", { class: "card", onclick: () => openItem(it) }, thumb,
-    h("div", { class: "meta" },
-      (it.hasSketch || it.hasPhoto) && first ? h("div", { class: "t" }, first) : null,
-      fmtDate(it.created) + " · " + fmtTime(it.created)));
-}
-function inboxGrid() {
-  if (!S.inbox.length) return h("div", { class: "empty" }, "Nothing here yet. Ideas you save in Capture land here.");
-  return h("div", { class: "grid" }, S.inbox.map(inboxCard));
+/* ---------- inbox: the cork board ---------- */
+function pinnedCard(it, i) {
+  const first = (it.text || "").split("\n")[0];
+  const when = fmtDate(it.created) + " · " + fmtTime(it.created);
+  const style = `transform:rotate(${tilt(it.id, 4)}deg)`;
+  const pin = h("span", { class: "pin c" + (i % 3), "aria-hidden": "true" });
+  if (it.hasSketch || it.hasPhoto) {
+    const thumb = h("span", { class: "thumb" });
+    DB.get("blobs", "thumb:" + it.id).then(b => { if (b) thumb.replaceChildren(h("img", { src: screenUrl(b), alt: "" })); });
+    return h("button", { class: "pinned", style, onclick: () => openItem(it) }, pin, thumb, h("span", { class: "label" }, first || "sketch", h("small", null, when)));
+  }
+  return h("button", { class: "pinned text", style, onclick: () => openItem(it) }, pin, h("span", { class: "body" }, it.text), h("small", { style: "display:block; font-size:12px; color:var(--ink-muted)" }, when));
 }
 function viewInbox() {
-  return h("section", { class: "stack", "aria-label": "Inbox" },
-    h("div", { class: "row between" }, h("h2", null, "Inbox"), h("span", { class: "small muted" }, "Sorting ideas into projects is coming in a later phase")),
-    inboxGrid());
+  return h("section", { class: "board", "aria-label": "Inbox" },
+    S.inbox.length ? S.inbox.map(pinnedCard) : h("span", { class: "note-hint" }, "nothing pinned yet. Ideas you pin in Capture land here."));
 }
 async function openItem(it) {
   const dlg = $("#dlg");
@@ -382,59 +416,74 @@ async function openItem(it) {
     big.append(h("img", { src: u, alt: "Saved sketch" }));
   }
   const close = () => dlg.close();
+  const first = (it.text || "").split("\n")[0];
   dlg.onclose = () => urls.forEach(u => URL.revokeObjectURL(u));
   dlg.replaceChildren(h("div", { class: "dlg" },
-    h("div", { class: "row between" }, h("h3", null, fmtDate(it.created) + " · " + fmtTime(it.created)), h("button", { class: "btn ghost small", onclick: close }, "Close")),
+    h("div", { class: "row between", style: "align-items:flex-start" }, h("h2", null, first || "an idea"),
+      h("span", { class: "datestamp" }, (fmtDate(it.created) + " · " + fmtTime(it.created)).toUpperCase())),
     big.childElementCount ? big : null,
     it.text ? h("div", { class: "note" }, it.text) : null,
     h("div", { class: "row between" },
-      h("button", { class: "btn danger", onclick: async () => {
-        if (!confirm("Delete this idea?")) return;
-        S.inbox = S.inbox.filter(x => x.id !== it.id); await saveInbox();
-        for (const k of ["photo:", "thumb:"]) await DB.del("blobs", k + it.id);
-        close(); render();
-      } }, "Delete"),
-      h("button", { class: "btn primary", onclick: async () => {
+      h("div", { class: "row", style: "gap:4px" },
+        h("button", { class: "link", onclick: close }, "pin it back"),
+        h("button", { class: "link marker", onclick: async () => {
+          if (!confirm("Put this idea in the bin? It can't be taken back out.")) return;
+          S.inbox = S.inbox.filter(x => x.id !== it.id); await saveInbox();
+          for (const k of ["photo:", "thumb:"]) await DB.del("blobs", k + it.id);
+          close(); render();
+        } }, art("bin"), "into the bin")),
+      h("button", { class: "stamp", onclick: async () => {
         const d = S.draft;
-        if ((d.strokes.length || d.text.trim() || d.hasPhoto) && !confirm("Capture has unsaved work. Replace it with this idea?")) return;
+        if ((d.strokes.length || d.text.trim() || d.hasPhoto) && !confirm("The sketchbook has unsaved work. Replace it with this idea?")) return;
         S.draft = { editingId: it.id, w: it.w, h: it.h, strokes: JSON.parse(JSON.stringify(it.strokes)), redo: [], text: it.text, hasPhoto: it.hasPhoto };
         if (it.hasPhoto) await DB.put("blobs", "draft-photo", await DB.get("blobs", "photo:" + it.id));
         else await DB.del("blobs", "draft-photo");
         await DB.put("kv", "draft", S.draft);
         close(); go("#capture");
-      } }, "Edit"))));
+      } }, "BACK TO THE SKETCHBOOK"))));
   dlg.showModal();
 }
 
-/* ---------- projects ---------- */
+/* ---------- comics: each one a stack of its pages on the table ---------- */
+function pileBox(size) {
+  if (size.preset === "webtoon") return { w: 110, h: 280 };
+  const r = size.w / size.h;
+  let w = 300 * r, hh = 300;
+  if (w > 230) { w = 230; hh = 230 / r; }
+  return { w: Math.round(w), h: Math.round(hh) };
+}
+function comicPile(p) {
+  const box = pileBox(p.size), n = (p.panels || []).length;
+  const top = h("span", { class: "sh top" });
+  if (n) DB.get("blobs", "pthumb:" + p.panels[0]).then(b => { if (b) top.replaceChildren(h("img", { src: screenUrl(b), alt: "" })); });
+  const kind = (SIZES.find(x => x.preset === p.size.preset) || {}).name || "Custom";
+  return h("div", { class: "comic" },
+    h("button", { class: "pile", "aria-label": `${p.name}, ${kind}, ${n} panel${n === 1 ? "" : "s"}`, style: `width:${box.w}px; height:${box.h}px; transform:rotate(${tilt(p.id, 3)}deg)`,
+      onclick: () => go("#p/" + p.id) },
+      h("span", { class: "sh s3" }), h("span", { class: "sh s2" }), h("span", { class: "sh s1" }), top,
+      h("span", { class: "tag" }, p.name)),
+    h("span", { class: "meta" }, `${kind} · ${n} panel${n === 1 ? "" : "s"}`, h("br"), "edited " + fmtDate(p.updated)));
+}
 function viewProjects() {
-  $("#topActions").replaceChildren(h("button", { class: "btn primary", onclick: () => projectDialog() }, "New project"));
-  const list = S.projects.length
-    ? h("div", { class: "plist" }, [...S.projects].sort((a, b) => b.updated - a.updated).map(p =>
-        h("button", { class: "card pcard", onclick: () => go("#p/" + p.id) }, shapeEl(p.size),
-          h("div", { class: "info" }, h("div", { class: "name" }, p.name), h("div", { class: "small muted" }, sizeLabel(p.size)),
-            h("div", { class: "small muted" }, "Edited " + fmtDate(p.updated))))))
-    : h("div", { class: "empty" }, "No projects yet. Start one with New project.");
-  const wide = isWide();
-  return h("div", { class: "split" + (wide ? " wide" : "") },
-    h("section", { class: "stack", "aria-label": "Projects" }, h("h2", null, "Projects"), list),
-    wide ? h("aside", { class: "side stack", "aria-label": "Inbox" },
-      h("div", { class: "row between" }, h("h2", null, "Inbox"), h("span", { class: "small muted" }, S.inbox.length + (S.inbox.length === 1 ? " idea" : " ideas"))),
-      inboxGrid()) : null);
+  return h("section", { class: "stacks", "aria-label": "Comics" },
+    [...S.projects].sort((a, b) => b.updated - a.updated).map(comicPile),
+    h("div", { class: "comic" },
+      h("button", { class: "new-comic", onclick: () => projectDialog() }, art("pencil"), "+ start a new comic"),
+      h("span", { class: "meta" }, "fresh bristol board")));
 }
 function projectDialog(p) {
   const dlg = $("#dlg");
   const editing = !!p;
   let size = p ? { ...p.size } : { ...SIZES[0] };
-  const name = h("input", { class: "field", id: "pName", value: p ? p.name : "", placeholder: "Untitled comic", maxLength: 80 });
+  const name = h("input", { class: "field", id: "pName", value: p ? p.name : "", placeholder: "untitled comic", maxLength: 80 });
   const cw = h("input", { class: "field", type: "number", min: "1", max: "40", step: "0.125", value: size.preset === "custom" ? size.w : 7, "aria-label": "Width in inches" });
   const chh = h("input", { class: "field", type: "number", min: "1", max: "40", step: "0.125", value: size.preset === "custom" ? size.h : 10, "aria-label": "Height in inches" });
-  const customRow = h("div", { class: "row" }, h("div", { style: "flex:1" }, h("label", { class: "lbl" }, "Width (in)"), cw), h("div", { style: "flex:1" }, h("label", { class: "lbl" }, "Height (in)"), chh));
+  const customRow = h("div", { class: "row" }, h("div", { style: "flex:1" }, h("label", { class: "lbl" }, "WIDTH (IN)"), cw), h("div", { style: "flex:1" }, h("label", { class: "lbl" }, "HEIGHT (IN)"), chh));
   const sizes = h("div", { class: "sizes", role: "radiogroup", "aria-label": "Page size" });
   function drawSizes() {
     sizes.replaceChildren(SIZES.map(s => h("button", { type: "button", class: "size" + (size.preset === s.preset ? " on" : ""), role: "radio", "aria-checked": String(size.preset === s.preset),
       onclick: () => { size = { preset: s.preset, w: s.w, h: s.h, unit: s.unit }; drawSizes(); } },
-      h("b", null, s.name), h("span", null, s.preset === "webtoon" ? "Vertical strip" : s.preset === "custom" ? "Your own size" : `${s.w} × ${s.h} in`))));
+      h("b", null, s.name), h("span", null, s.preset === "webtoon" ? "vertical strip" : s.preset === "custom" ? "your own size" : `${s.w} × ${s.h} in`))));
     customRow.hidden = size.preset !== "custom";
   }
   drawSizes();
@@ -444,7 +493,7 @@ function projectDialog(p) {
       if (!(w >= 1 && w <= 40 && hh >= 1 && hh <= 40)) { toast("Width and height must be 1–40 inches."); return; }
       size = { preset: "custom", w, h: hh, unit: "in" };
     }
-    const now = Date.now(), nm = name.value.trim() || "Untitled comic";
+    const now = Date.now(), nm = name.value.trim() || "untitled comic";
     if (editing) Object.assign(p, { name: nm, size, updated: now });
     else { p = { id: uid(), name: nm, size, created: now, updated: now }; S.projects.push(p); }
     await saveProjects(); dlg.close();
@@ -452,31 +501,38 @@ function projectDialog(p) {
   };
   dlg.onclose = null;
   dlg.replaceChildren(h("form", { class: "dlg", method: "dialog", onsubmit: e => { e.preventDefault(); submit(); } },
-    h("h2", null, editing ? "Project settings" : "New project"),
-    h("div", null, h("label", { class: "lbl", for: "pName" }, "Name"), name),
-    h("div", null, h("label", { class: "lbl" }, "Page size"), sizes),
+    h("h2", null, editing ? "name and page size" : "a new comic"),
+    h("div", null, h("label", { class: "lbl", for: "pName" }, "TITLE"), name),
+    h("div", null, h("label", { class: "lbl" }, "PAGE SIZE"), sizes),
     customRow,
-    h("div", { class: "row end" }, h("button", { type: "button", class: "btn ghost", onclick: () => dlg.close() }, "Cancel"),
-      h("button", { type: "submit", class: "btn primary" }, editing ? "Save" : "Create"))));
+    h("div", { class: "row end" }, h("button", { type: "button", class: "link", onclick: () => dlg.close() }, "cancel"),
+      h("button", { type: "submit", class: "stamp" }, editing ? "SAVE" : "START IT"))));
   dlg.showModal(); name.focus();
 }
 function viewProject() {
   const p = S.projects.find(x => x.id === S.projectId);
-  if (!p) return h("div", { class: "empty" }, "That project isn't on this device. ", h("button", { class: "btn small", onclick: () => go("#projects") }, "All projects"));
-  $("#topActions").replaceChildren(
-    h("button", { class: "btn ghost", onclick: () => projectDialog(p) }, "Settings"),
-    h("button", { class: "btn ghost danger", onclick: async () => {
-      if (!confirm(`Delete "${p.name}"? This can't be undone.`)) return;
-      for (const id of p.panels || []) await deletePanelData(id);
-      S.projects = S.projects.filter(x => x.id !== p.id); await saveProjects(); go("#projects");
-    } }, "Delete"));
-  const soon = (title, what) => h("div", { class: "card", style: "cursor:default; padding:14px 16px" }, h("h3", null, title), h("p", { class: "small muted", style: "margin:6px 0 0" }, what));
-  return h("section", { class: "stack", "aria-label": p.name },
-    h("div", { class: "row" }, h("button", { class: "btn ghost small", onclick: () => go("#projects") }, "‹ Projects")),
-    h("div", { class: "row", style: "gap:14px" }, shapeEl(p.size), h("div", null, h("h2", null, p.name), h("div", { class: "small muted" }, sizeLabel(p.size)))),
-    soon("Beats", "The story as a list of beats. Coming in Phase 4."),
-    panelsSection(p),
-    soon("Pages", "Panels arranged on pages, from grids or freeform shapes. Coming in Phase 5."));
+  if (!p) return h("div", { class: "empty" }, "That comic isn't on this device. ", h("button", { class: "link", onclick: () => go("#projects") }, "all comics"));
+  $("#where").textContent = p.name;
+  const n = (p.panels || []).length;
+  return h("div", { class: "stack" },
+    h("div", null, h("button", { class: "link", onclick: () => go("#projects") }, "‹ all comics")),
+    h("div", { class: "proj" },
+      h("div", { class: "stack", style: "flex:0 0 330px; gap:14px" },
+        h("div", { class: "folder" }, h("span", { class: "tab" }, p.name),
+          h("div", { class: "facts" },
+            h("span", null, h("b", null, "size"), " · " + sizeLabel(p.size)),
+            h("span", null, h("b", null, "panels"), ` · ${n} loose on the table`),
+            h("span", null, h("b", null, "started"), " · " + fmtDate(p.created)),
+            h("span", null, h("b", null, "last edited"), " · " + fmtDate(p.updated)))),
+        h("div", { class: "row", style: "gap:4px" },
+          h("button", { class: "link", onclick: () => projectDialog(p) }, "rename · page size"),
+          h("button", { class: "link marker", onclick: async () => {
+            if (!confirm(`Shred "${p.name}" and all its panels? This can't be undone.`)) return;
+            for (const id of p.panels || []) await deletePanelData(id);
+            S.projects = S.projects.filter(x => x.id !== p.id); await saveProjects(); go("#projects");
+          } }, art("shredder"), "shred it")),
+        h("span", { class: "later" }, "beats and pages come in later phases")),
+      panelsSection(p)));
 }
 
 /* ---------- backup (export / import) ---------- */
@@ -510,7 +566,7 @@ const cleanStrokes = list => list.filter(st => st && typeof st.c === "string" &&
 function cleanPanel(pn, projectId) {
   if (!pn || typeof pn.id !== "string" || !num(pn.w, 1, 10000) || !num(pn.h, 1, 10000) || !Array.isArray(pn.layers) || !pn.layers.length) return null;
   const layers = pn.layers.slice(0, MAX_LAYERS).filter(l => l && typeof l.id === "string" && Array.isArray(l.items)).map((l, i) => ({
-    id: l.id, name: String(l.name || "Layer " + (i + 1)).slice(0, 40), visible: l.visible !== false, opacity: num(l.opacity, 0, 1) ? l.opacity : 1, rough: !!l.rough,
+    id: l.id, name: String(l.name || "Sheet " + (i + 1)).slice(0, 40), visible: l.visible !== false, opacity: num(l.opacity, 0, 1) ? l.opacity : 1, rough: !!l.rough,
     items: l.items.flatMap(it => it && it.t === "img"
       ? (typeof it.id === "string" && ["cx", "cy", "w", "h", "r"].every(k => num(it[k], -1e6, 1e6)) ? [{ t: "img", id: it.id, cx: it.cx, cy: it.cy, w: it.w, h: it.h, r: it.r }] : [])
       : cleanStrokes([it]).map(st => ({ t: "s", ...st }))) }));
@@ -566,7 +622,7 @@ async function importBackup(file) {
     S.inbox.sort((a, b) => b.created - a.created);
     await saveProjects(); await saveInbox();
   } catch (e) { toast("Couldn't finish the import. Try again."); render(); return; }
-  toast(np || ni ? `Added ${np} project${np === 1 ? "" : "s"} and ${ni} idea${ni === 1 ? "" : "s"}` : "Nothing new in that backup");
+  toast(np || ni ? `Added ${np} comic${np === 1 ? "" : "s"} and ${ni} idea${ni === 1 ? "" : "s"}` : "Nothing new in that backup");
   render();
 }
 async function backupDialog() {
@@ -576,17 +632,17 @@ async function backupDialog() {
     const f = fileIn.files[0]; fileIn.value = ""; if (!f) return;
     dlg.close(); await importBackup(f);
   } });
-  const exportB = h("button", { class: "btn primary", onclick: async () => {
+  const exportB = h("button", { class: "stamp", onclick: async () => {
     exportB.disabled = true;
     try { await exportBackup(); dlg.close(); toast("Backup file saved"); } catch (e) { exportB.disabled = false; toast("Couldn't export. Try again."); }
-  } }, "Export");
+  } }, "EXPORT");
   dlg.onclose = null;
   dlg.replaceChildren(h("div", { class: "dlg" },
-    h("div", { class: "row between" }, h("h2", null, "Backup"), h("button", { class: "btn ghost small", onclick: () => dlg.close() }, "Close")),
-    h("p", { class: "small muted", style: "margin:0" }, "KRAK! keeps everything in this browser only. Export saves your projects and Inbox ideas, with photos, to one file. Import adds the items from a backup file that aren't on this device yet; nothing here is replaced or deleted. Unsaved Capture work isn't included."),
-    h("p", { class: "small", style: "margin:0" }, "Last export from this device: " + (last ? fmtDate(last) + " · " + fmtTime(last) : "never")),
+    h("div", { class: "row between" }, h("h2", null, "backup"), h("button", { class: "link", onclick: () => dlg.close() }, "close")),
+    h("p", { style: "margin:0" }, "KRAK! keeps everything in this browser only. Export saves your comics, panels and inbox ideas, with photos, to one file. Import adds what a backup file has that this device doesn't; nothing here is replaced or deleted. Unsaved sketchbook work isn't included."),
+    h("p", { class: "muted", style: "margin:0" }, "Last export from this device: " + (last ? fmtDate(last) + " · " + fmtTime(last) : "never")),
     fileIn,
-    h("div", { class: "row end" }, h("button", { class: "btn", onclick: () => fileIn.click() }, "Import…"), exportB)));
+    h("div", { class: "row end" }, h("button", { class: "link", onclick: () => fileIn.click() }, "import a backup…"), exportB)));
   dlg.showModal();
 }
 
