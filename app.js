@@ -187,6 +187,7 @@ function route() {
   const hsh = location.hash.slice(1);
   if (hsh.startsWith("p/")) { S.view = "project"; S.projectId = hsh.slice(2); }
   else if (hsh.startsWith("k/")) { const [, pid, kid] = hsh.split("/"); S.view = "panel"; S.projectId = pid; S.panelId = kid; }
+  else if (hsh.startsWith("g/")) { const [, pid, n] = hsh.split("/"); S.view = "page"; S.projectId = pid; S.pageNo = parseInt(n, 10) || 1; }
   else if (["capture", "inbox", "projects"].includes(hsh)) S.view = hsh;
   else S.view = isWide() ? "projects" : "capture";
   render();
@@ -194,7 +195,7 @@ function route() {
 window.addEventListener("hashchange", route);
 
 function renderNav() {
-  const cur = S.view === "project" || S.view === "panel" ? "projects" : S.view;
+  const cur = ["project", "panel", "page"].includes(S.view) ? "projects" : S.view;
   const stamp = (id, label, ink) => h("button", { class: "stamp" + (ink ? " ink" : ""), "aria-current": cur === id ? "page" : null, onclick: () => go("#" + id) }, label);
   $("#nav").replaceChildren(
     stamp("capture", "CAPTURE"),
@@ -213,6 +214,7 @@ function render() {
   else if (S.view === "inbox") { where.textContent = n ? `${n} idea${n === 1 ? "" : "s"} on the board` : "the board is empty"; main.replaceChildren(viewInbox()); }
   else if (S.view === "project") { where.textContent = ""; main.replaceChildren(viewProject()); }
   else if (S.view === "panel") { where.textContent = ""; main.replaceChildren(viewPanel()); }
+  else if (S.view === "page") { where.textContent = ""; main.replaceChildren(viewPage()); }
   else { where.textContent = "your comics"; main.replaceChildren(viewProjects()); }
   $("#topActions").append(h("button", { class: "link marker", onclick: backupDialog }, "backup"));
   window.scrollTo(0, 0);
@@ -251,15 +253,14 @@ function viewCapture() {
   }
 
   /* pen input */
-  let live = null, sawPen = false, activeId = null;
+  let live = null, activeId = null;
   const pt = e => {
     const r = inkC.getBoundingClientRect();
     const pr = e.pointerType === "mouse" || !e.pressure ? 0.5 : e.pressure;
     return [+((e.clientX - r.left) / r.width * d.w).toFixed(1), +((e.clientY - r.top) / r.height * d.h).toFixed(1), +pr.toFixed(2)];
   };
   inkC.addEventListener("pointerdown", e => {
-    if (e.pointerType === "pen") sawPen = true;
-    else if (sawPen && e.pointerType === "touch") return; // palm on screen while using a stylus
+    if (e.pointerType === "touch") return;   // only the pen (or a mouse) draws; a finger or palm never does
     if (activeId != null || e.button > 0) return;
     activeId = e.pointerId; inkC.setPointerCapture(e.pointerId);
     const ink = INKS.find(i => i.id === tool.ink);
@@ -538,32 +539,36 @@ function viewProject() {
         h("div", { class: "folder" }, h("span", { class: "tab" }, p.name),
           h("div", { class: "facts" },
             h("span", null, h("b", null, "size"), " · " + sizeLabel(p.size)),
-            h("span", null, h("b", null, "panels"), ` · ${n} loose on the table`),
+            h("span", null, h("b", null, "pages"), ` · ${(p.pages || []).length}`),
+            h("span", null, h("b", null, "panels"), ` · ${n}`),
             h("span", null, h("b", null, "started"), " · " + fmtDate(p.created)),
             h("span", null, h("b", null, "last edited"), " · " + fmtDate(p.updated)))),
+        h("button", { class: "stamp big", style: "align-self:flex-start", onclick: () => go(`#g/${p.id}/1`) }, "OPEN AT THE TABLE"),
         h("div", { class: "row", style: "gap:4px" },
           h("button", { class: "link", onclick: () => projectDialog(p) }, "rename · page size"),
           h("button", { class: "link marker", onclick: async () => {
             if (!confirm(`Shred "${p.name}" and all its panels? This can't be undone.`)) return;
             for (const id of p.panels || []) await deletePanelData(id);
+            for (const id of p.pages || []) await deletePageData(id);
             S.projects = S.projects.filter(x => x.id !== p.id); await saveProjects(); go("#projects");
           } }, art("shredder"), "shred it")),
-        h("span", { class: "later" }, "beats and pages come in later phases")),
-      panelsSection(p)));
+        h("span", { class: "later" }, "beats come in a later phase")),
+      h("div", { class: "stack", style: "flex:1 1 520px; min-width:0; gap:26px" }, pagesSection(p), panelsSection(p))));
 }
 
 /* ---------- backup (export / import) ---------- */
 /* One JSON file: projects, Inbox ideas, and their photos as data URLs. Thumbnails are rebuilt on import. */
 const blobToData = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(b); });
 async function exportBackup() {
-  const photos = {}, panels = [], pictures = {};
+  const photos = {}, panels = [], pictures = {}, pages = [];
   for (const it of S.inbox) if (it.hasPhoto) { const b = await DB.get("blobs", "photo:" + it.id); if (b) photos[it.id] = await blobToData(b); }
+  for (const p of S.projects) for (const id of p.pages || []) { const pg = await loadPage(id); if (pg) pages.push(pg); }
   for (const p of S.projects) for (const id of p.panels || []) {
     const pn = await loadPanel(id); if (!pn) continue;
     panels.push(pn);
     for (const l of pn.layers) for (const it of l.items) if (it.t === "img") { const b = await DB.get("blobs", "img:" + it.id); if (b) pictures[it.id] = await blobToData(b); }
   }
-  const data = { app: "krak", format: 2, exported: Date.now(), projects: S.projects, inbox: S.inbox, photos, panels, pictures };
+  const data = { app: "krak", format: 2, exported: Date.now(), projects: S.projects, inbox: S.inbox, photos, panels, pictures, pages };
   const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" }));
   const a = h("a", { href: url, download: `krak-backup-${new Date().toISOString().slice(0, 10)}.json` });
   document.body.append(a); a.click(); a.remove();
@@ -576,7 +581,8 @@ function cleanProject(p) {
   if (!p || typeof p.id !== "string" || !p.size || !num(p.size.w, 1, 5000) || !num(p.size.h, 1, 5000)) return null;
   const s = p.size, preset = SIZES.some(x => x.preset === s.preset) ? s.preset : "custom";
   return { id: p.id, name: String(p.name || "Untitled comic").slice(0, 80), size: { preset, w: s.w, h: s.h, unit: s.unit === "px" ? "px" : "in" },
-    created: +p.created || Date.now(), updated: +p.updated || Date.now(), panels: Array.isArray(p.panels) ? p.panels.filter(x => typeof x === "string") : [] };
+    created: +p.created || Date.now(), updated: +p.updated || Date.now(), panels: Array.isArray(p.panels) ? p.panels.filter(x => typeof x === "string") : [],
+    pages: Array.isArray(p.pages) ? p.pages.filter(x => typeof x === "string") : [] };
 }
 const cleanStrokes = list => list.filter(st => st && typeof st.c === "string" && num(st.s, 0, 400) && Array.isArray(st.p))
   .map(st => ({ c: st.c, s: st.s, e: st.e ? true : undefined, p: st.p.filter(q => Array.isArray(q) && q.length === 3 && q.every(n => typeof n === "number" && isFinite(n))) }));
@@ -595,6 +601,13 @@ function cleanPanel(pn, projectId) {
     created: +pn.created || Date.now(), updated: +pn.updated || Date.now(), layers,
     active: layers.some(l => l.id === pn.active) ? pn.active : layers[layers.length - 1].id,
     persp: { mode: vps.length >= mode ? mode : 0, hy: num(ps.hy, -1e6, 1e6) ? ps.hy : pn.h / 2, vps } };
+}
+function cleanPage(pg, projectId, panelIds) {
+  if (!pg || typeof pg.id !== "string" || !Array.isArray(pg.frames)) return null;
+  const frames = pg.frames.filter(f => f && typeof f.id === "string" && ["x", "y", "w", "h"].every(k => num(f[k], -1e5, 1e5)) && f.w > 0 && f.h > 0).slice(0, 60).map(f => ({
+    id: f.id, x: f.x, y: f.y, w: f.w, h: f.h, panelId: typeof f.panelId === "string" && panelIds.has(f.panelId) ? f.panelId : null,
+    px: num(f.px, 0, 100) ? f.px : 50, py: num(f.py, 0, 100) ? f.py : 50, zoom: num(f.zoom, 1, 4) ? f.zoom : 1 }));
+  return { id: pg.id, projectId, frames, created: +pg.created || Date.now() };
 }
 function cleanItem(it) {
   if (!it || typeof it.id !== "string" || !num(it.w, 1, 20000) || !num(it.h, 1, 20000) || !Array.isArray(it.strokes)) return null;
@@ -623,7 +636,12 @@ async function importBackup(file) {
         }
         await savePanel(pn); kept.push(pn.id);
       }
-      p.panels = kept; S.projects.push(p); haveP.add(p.id); np++;
+      p.panels = kept;
+      const rawPages = new Map((Array.isArray(data.pages) ? data.pages : []).filter(x => x && typeof x.id === "string").map(x => [x.id, x]));
+      const keptPanels = new Set(kept), keptPages = [];
+      for (const id of p.pages) { const pg = cleanPage(rawPages.get(id), p.id, keptPanels); if (!pg || await loadPage(pg.id)) continue; await savePage(pg); keptPages.push(pg.id); }
+      p.pages = keptPages;
+      S.projects.push(p); haveP.add(p.id); np++;
     }
     for (const raw of data.inbox) {
       const it = cleanItem(raw); if (!it || haveI.has(it.id)) continue;

@@ -1,6 +1,6 @@
 /* Offline support. App files: network first, so updates show up; cache as fallback. */
-const VERSION = "krak-v5";
-const SHELL = ["./", "./index.html", "./panel.js", "./app.js", "./manifest.webmanifest",
+const VERSION = "krak-v6";
+const SHELL = ["./", "./index.html", "./panel.js", "./pages.js", "./app.js", "./manifest.webmanifest",
   "./icons/icon-192.png", "./icons/icon-512.png", "./icons/favicon.svg",
   "./fonts/bangers.woff2", "./fonts/gochi-hand.woff2", "./fonts/permanent-marker.woff2"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });

@@ -224,6 +224,51 @@ label.lbl{display:block; font:400 14px var(--marker); color:var(--oxblood-dark);
   .pstage{height:62dvh; flex:none}
 }
 
+/* ---------- a page on the table ---------- */
+.pgv{display:flex; flex-direction:column; gap:8px; height:calc(100dvh - 120px); min-height:520px}
+.pg-body{flex:1; min-height:0; display:grid; grid-template-columns:196px minmax(0,1fr) 196px; gap:18px}
+.pg-mid{min-height:0; display:flex; flex-direction:column; gap:6px}
+.pg-center{position:relative; flex:1; min-height:0; display:flex; align-items:center; justify-content:center}
+.pg{position:relative; flex:none; background:radial-gradient(ellipse at 30% 20%, #E8E2D4 0%, #DDD5C3 70%, #C8BDA5 100%); box-shadow:0 18px 32px rgba(0,0,0,.65), inset 0 0 22px rgba(120,90,40,.35); touch-action:none; user-select:none}
+.pg.turn-next{animation:turnNext .38s ease-out}
+.pg.turn-prev{animation:turnPrev .38s ease-out}
+@keyframes turnNext{from{transform:translateX(18%) rotate(3deg); opacity:.2}to{transform:none; opacity:1}}
+@keyframes turnPrev{from{transform:translateX(-18%) rotate(-3deg); opacity:.2}to{transform:none; opacity:1}}
+@media (prefers-reduced-motion:reduce){.pg.turn-next,.pg.turn-prev{animation:none}}
+.pg-trim{position:absolute; inset:1.2%; border:1.5px dashed #7FA3B3; pointer-events:none}
+.pg-safe{position:absolute; border:1px solid rgba(127,163,179,.6); pointer-events:none}
+.pg-note{position:absolute; top:2px; left:2%; font-size:12px; color:var(--blue-ink); pointer-events:none}
+.pg-note.r{left:auto; right:2%}
+.pg-num{position:absolute; bottom:4px; left:50%; transform:translateX(-50%); font-size:16px; color:var(--blue-ink); pointer-events:none}
+.frame{position:absolute; border:3px solid var(--ink); background:#E8E2D4; overflow:hidden; cursor:grab; box-sizing:border-box}
+.frame img{position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:block; pointer-events:none}
+.frame.empty .drop{position:absolute; inset:5px; border:2px dashed rgba(142,59,50,.6); display:flex; align-items:center; justify-content:center; text-align:center; color:var(--oxblood-ink); font-size:15px; pointer-events:none}
+.frame.on{outline:3px solid var(--mustard); outline-offset:3px; z-index:2}
+.frame.reframe{cursor:move; outline-style:dashed}
+.frame.hover{outline:4px solid var(--oxblood); outline-offset:2px; z-index:3}
+.frame .handle{position:absolute; width:16px; height:16px; background:#EDE5D3; border:2px solid var(--oxblood); z-index:3}
+.frame .handle.nw{left:-3px; top:-3px; cursor:nwse-resize} .frame .handle.ne{right:-3px; top:-3px; cursor:nesw-resize}
+.frame .handle.sw{left:-3px; bottom:-3px; cursor:nesw-resize} .frame .handle.se{right:-3px; bottom:-3px; cursor:nwse-resize}
+.curl{position:absolute; bottom:0; width:56px; height:56px; padding:0; border:0; cursor:pointer; z-index:4; filter:drop-shadow(-3px -3px 3px rgba(0,0,0,.3))}
+.curl.next{right:0; background:linear-gradient(135deg, transparent 50%, #C4B89C 50%, #D8CFBB 72%, #AFA283 100%); clip-path:polygon(100% 0,100% 100%,0 100%)}
+.curl.prev{left:0; background:linear-gradient(225deg, transparent 50%, #C4B89C 50%, #D8CFBB 72%, #AFA283 100%); clip-path:polygon(0 0,100% 100%,0 100%)}
+.pg-strip{display:flex; justify-content:center; align-items:flex-end; gap:8px; flex-wrap:wrap}
+.pg-tab{width:34px; height:48px; padding:0; border:1px solid #B3A88E; background:#D3C9B4; color:var(--ink); cursor:pointer; font-size:15px; box-shadow:2px 3px 4px rgba(0,0,0,.4)}
+.pg-tab.on{width:40px; height:58px; border:3px solid var(--ink); background:#E3DBC9; font:400 20px var(--comic); transform:translateY(-6px) rotate(-2deg); box-shadow:4px 8px 8px rgba(0,0,0,.55)}
+.cork-free{display:flex; flex-direction:column; gap:38px; overflow:auto; min-height:0; padding:4px 6px 10px}
+.panel-card.small{width:150px; flex:none}
+.stack > .loose{flex:none}
+.panel-card.placed{opacity:.7}
+.panel-card img,.frame img,.pile img,.mini-page img{-webkit-user-drag:none; user-select:none}
+.drag-ghost{position:fixed; z-index:60; width:120px; transform:translate(-50%,-50%) rotate(-4deg); pointer-events:none; border:3px solid var(--ink); box-shadow:8px 12px 16px rgba(0,0,0,.6); background:#E8E2D4}
+.mini-page{position:relative; display:block; background:#DDD5C3; box-shadow:3px 5px 8px rgba(0,0,0,.5)}
+.mini-frame{position:absolute; border:1.5px solid var(--ink); background:#E8E2D4; overflow:hidden}
+.mini-frame img{position:absolute; inset:0; width:100%; height:100%; object-fit:cover}
+.page-strip-big{display:flex; flex-wrap:wrap; gap:22px; align-items:flex-end}
+.page-card{display:flex; flex-direction:column; align-items:center; gap:6px; padding:0; border:0; background:transparent; cursor:pointer; color:var(--cream-hi); min-height:60px}
+.page-card .label{font-size:15px}
+@media (max-width:1099px){ .pgv{height:auto} .pg-body{grid-template-columns:1fr} .pg-center{height:70dvh; flex:none} .cork-free{flex-direction:row; flex-wrap:wrap} }
+
 /* ---------- dialogs and toasts ---------- */
 dialog{border:0; border-top:5px solid #9A4136; border-radius:2px; background:var(--paper-hi); color:var(--ink); padding:0; width:min(580px, calc(100vw - 32px)); max-height:calc(100dvh - 32px); box-shadow:10px 16px 30px rgba(0,0,0,.6)}
 dialog::backdrop{background:rgba(10,8,7,.65)}
@@ -278,6 +323,7 @@ table.keys td{padding:4px 0; color:var(--ink-muted)}
 </div>
 <dialog id="dlg"></dialog>
 <script src="panel.js"></script>
+<script src="pages.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

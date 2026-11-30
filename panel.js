@@ -24,8 +24,56 @@ const savePanel = pn => DB.put("kv", panelKey(pn.id), pn);
 async function deletePanelData(id) {
   const pn = await loadPanel(id);
   if (pn) for (const l of pn.layers) for (const it of l.items) if (it.t === "img") await DB.del("blobs", "img:" + it.id);
-  await DB.del("blobs", "pthumb:" + id); await DB.del("kv", panelKey(id));
+  await DB.del("blobs", "pthumb:" + id); await DB.del("blobs", "flat:" + id); await DB.del("kv", panelKey(id));
 }
+async function createPanel(p, rw, rh, name) {
+  const u = unitsFor(rw, rh), now = Date.now(), first = newLayer(1);
+  const pn = { id: uid(), projectId: p.id, name, ratio: [rw, rh], w: u.w, h: u.h, created: now, updated: now,
+    layers: [first], active: first.id, persp: { mode: 0, hy: Math.round(u.h / 2), vps: [] } };
+  await savePanel(pn);
+  p.panels = [...(p.panels || []), pn.id]; p.updated = now; await saveProjects();
+  return pn;
+}
+
+/* ---------- the flattened panel: what goes on a page ---------- */
+/* Every visible sheet except rough ones, on paper. The layered panel is always kept, so it can still be fixed;
+   the flat image is remade whenever the panel editor closes. */
+function flatStroke(ctx, st) {
+  ctx.globalCompositeOperation = st.e ? "destination-out" : "source-over";
+  ctx.strokeStyle = ctx.fillStyle = st.c; ctx.lineCap = ctx.lineJoin = "round";
+  st.p.forEach((q, i) => {
+    if (!i) { ctx.beginPath(); ctx.arc(q[0], q[1], penWidth(st, q[2]) / 2, 0, Math.PI * 2); ctx.fill(); return; }
+    const a = st.p[i - 1]; ctx.lineWidth = penWidth(st, (a[2] + q[2]) / 2);
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(q[0], q[1]); ctx.stroke();
+  });
+  ctx.globalCompositeOperation = "source-over";
+}
+async function renderPanelFlat(pn, maxLong = 1600) {
+  const sc = Math.min(1, maxLong / Math.max(pn.w, pn.h));
+  const c = document.createElement("canvas"); c.width = Math.round(pn.w * sc); c.height = Math.round(pn.h * sc);
+  const ctx = c.getContext("2d"); ctx.fillStyle = PAPER; ctx.fillRect(0, 0, c.width, c.height);
+  for (const l of pn.layers) {
+    if (!l.visible || l.rough) continue;
+    const lc = document.createElement("canvas"); lc.width = c.width; lc.height = c.height;
+    const lx = lc.getContext("2d"); lx.scale(sc, sc);
+    for (const it of l.items) {
+      if (it.t !== "img") { flatStroke(lx, it); continue; }
+      const b = await DB.get("blobs", "img:" + it.id); if (!b) continue;
+      const bmp = await createImageBitmap(b);
+      lx.globalCompositeOperation = "source-over"; lx.save(); lx.translate(it.cx, it.cy); lx.rotate(it.r); lx.drawImage(bmp, -it.w / 2, -it.h / 2, it.w, it.h); lx.restore();
+    }
+    ctx.globalAlpha = l.opacity; ctx.drawImage(lc, 0, 0); ctx.globalAlpha = 1;
+  }
+  return c;
+}
+async function saveFlat(pn) { await DB.put("blobs", "flat:" + pn.id, await canvasBlob(await renderPanelFlat(pn), "image/jpeg", 0.9)); }
+async function getFlat(id) {
+  let b = await DB.get("blobs", "flat:" + id);
+  if (!b) { const pn = await loadPanel(id); if (!pn) return null; await saveFlat(pn); b = await DB.get("blobs", "flat:" + id); }
+  return b;
+}
+/* Where the panel editor's back link goes: the page it was opened from, else the comic. */
+function panelBack(p) { const r = S.returnTo; S.returnTo = null; go(r || "#p/" + p.id); }
 /* Tool settings carry over from panel to panel. */
 const PT = { tool: "pen", size: { pen: 8, eraser: 40 }, ink: "ink", smooth: 3, snap: false };
 const penWidth = (st, pr) => st.s * (st.e ? 0.6 + 0.4 * pr : 0.25 + 0.95 * pr);
@@ -79,13 +127,9 @@ function newPanelDialog(p) {
       rw = parseFloat(cw.value); rh = parseFloat(chh.value);
       if (!(rw > 0 && rh > 0 && rw / rh <= 10 && rh / rw <= 10)) { toast("Use two numbers above 0; the long side can be up to 10 × the short side."); return; }
     }
-    const u = unitsFor(rw, rh), now = Date.now(), first = newLayer(1);
-    const pn = { id: uid(), projectId: p.id, name: name.value.trim() || "Panel " + n, ratio: [rw, rh], w: u.w, h: u.h, created: now, updated: now,
-      layers: [first], active: first.id, persp: { mode: 0, hy: Math.round(u.h / 2), vps: [] } };
-    try {
-      await savePanel(pn);
-      p.panels = [...(p.panels || []), pn.id]; p.updated = now; await saveProjects();
-    } catch (e) { toast("Couldn't create the panel. Try again."); return; }
+    let pn;
+    try { pn = await createPanel(p, rw, rh, name.value.trim() || "Panel " + n); }
+    catch (e) { toast("Couldn't create the panel. Try again."); return; }
     dlg.close(); go(`#k/${p.id}/${pn.id}`);
   };
   dlg.onclose = null;
@@ -610,14 +654,14 @@ function panelEditor(sec, p, pn) {
   /* ----- header and layout ----- */
   $("#where").textContent = "";
   const header = h("div", { class: "ped-head" },
-    h("button", { class: "link", onclick: () => go("#p/" + p.id) }, "‹ " + p.name), title, h("span", { class: "small" }, ratioLabel(pn)), onSheet,
+    h("button", { class: "link", onclick: () => panelBack(p) }, S.returnTo ? "‹ back to the page" : "‹ " + p.name), title, h("span", { class: "small" }, ratioLabel(pn)), onSheet,
     h("button", { class: "link", onclick: () => { const nm = prompt("Panel name", pn.name); if (nm && nm.trim()) { pn.name = nm.trim().slice(0, 60); title.textContent = pn.name; changed(); } } }, "rename"),
     h("button", { class: "link marker", onclick: async () => {
       if (!confirm(`Tear up "${pn.name}"? This can't be undone.`)) return;
       deleted = true; clearTimeout(saveT);
-      await deletePanelData(pn.id);
+      await deletePanelData(pn.id); await unplacePanel(p, pn.id);
       p.panels = (p.panels || []).filter(x => x !== pn.id); p.updated = Date.now(); await saveProjects();
-      go("#p/" + p.id);
+      panelBack(p);
     } }, "tear it up"));
   const foot = h("div", { class: "ped-foot" },
     h("div", { class: "row", style: "gap:0" }, undoB, redoB),
@@ -635,7 +679,8 @@ function panelEditor(sec, p, pn) {
     window.removeEventListener("keydown", onKey); window.removeEventListener("keyup", onKeyUp); window.removeEventListener("paste", onPaste);
     if (deleted) return;
     const live = new Set(); for (const l of pn.layers) for (const it of l.items) if (it.t === "img") live.add(it.id);
-    flush().then(saveThumb).then(async () => {
+    /* The page view waits for this, so it shows the panel as it was just left. */
+    S.panelSaving = flush().then(saveThumb).then(() => saveFlat(pn)).then(async () => {
       for (const id of touched) if (!live.has(id)) await DB.del("blobs", "img:" + id);
       p.updated = Date.now(); await saveProjects();
     }).catch(() => {});

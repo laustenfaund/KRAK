@@ -10,7 +10,7 @@ A storyboarding app for comics: catch ideas, plan beats, sketch panels and lay o
 | 2 | Google Drive sync | Set aside — one Chromebook for now |
 | 3 | Panels and the drawing engine: layers, rough layer, smoothing, perspective guides, snap, pictures, zoom/pan, shortcuts | **Done** (panel-first) |
 | 4 | Beats and Panels views, sorting the Inbox | |
-| 5 | Pages: preset grids and freeform panels | |
+| 5 | Pages: layouts, freeform frames, loose panels dragged into frames, page turning | **Done** (2026-11-30) |
 | 6 | Lettering (5 comic fonts) and comic filters | |
 | 7 | Export pages or a whole series as PDF / PNG | |
 
@@ -53,6 +53,14 @@ Everything is stored in Chrome on this Chromebook. Export a backup now and then.
 Everything sits on a comic artist's drawing table at night, under one warm lamp: noir, but subdued rather than black and white. Tools are drawn as the real thing (pencils, nib pen, eraser, knife, ruler, ink jars); sections are rubber stamps (CAPTURE, INBOX, COMICS); ideas are index cards and polaroids on a cork board; comics are stacks of pages in their own shape; a comic's panels lie loose on the table; layers are tracing-paper **sheets**. Fonts (Bangers, Gochi Hand, Permanent Marker) ship in `fonts/`, so nothing loads from other sites.
 
 Words used in the app: pin to inbox, toss it, back to the sketchbook, pin it back, into the bin, shred it (a comic), tear it up (a panel), tear off (a sheet).
+
+## Pages (2026-11-30)
+
+- **OPEN AT THE TABLE** (on a comic) opens page 1 on the table. Turn pages with the curled corners, **turn the page →**, the page tabs below, or Page Up / Page Down.
+- **Frames**: start from a layout (splash, 2 tiers, 3 tiers, wide + 2, 2 × 2, 2 × 3, 2 · 1 · 2, 3 × 3), or draw one with the **ruler**. With the **knife**, drag a frame to move it and its corners to resize it; Delete tears it out.
+- **Panels on a page**: drag a loose panel from the right onto a frame, or pick an empty frame and **draw a new panel in this frame** (it gets the frame's shape). Turn on **move the panel inside** to slide it in its frame; + / − or the scroll wheel go closer or farther.
+- **Flattening** is automatic: the page shows each panel's visible sheets, rough sheets left out. The layered panel is always kept, so **draw on this panel** still opens every sheet.
+- Fingers never draw anywhere in KRAK! (only a pen or a mouse).
 
 ## Notes for development
 
