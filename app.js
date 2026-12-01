@@ -102,7 +102,8 @@ const S = {
 const saveProjects = () => DB.put("kv", "projects", S.projects);
 const saveInbox = () => DB.put("kv", "inbox", S.inbox);
 let draftTimer = null;
-function saveDraftSoon() { clearTimeout(draftTimer); draftTimer = setTimeout(() => DB.put("kv", "draft", S.draft), 400); }
+function saveDraftSoon() { clearTimeout(draftTimer); draftTimer = setTimeout(() => { draftTimer = null; DB.put("kv", "draft", S.draft); }, 400); }
+function flushDraft() { if (!draftTimer) return Promise.resolve(); clearTimeout(draftTimer); draftTimer = null; return DB.put("kv", "draft", S.draft); }
 const newDraft = () => ({ editingId: null, w: 0, h: 0, strokes: [], redo: [], text: "", hasPhoto: false });
 
 /* ---------- page sizes ---------- */
@@ -351,8 +352,15 @@ function viewCapture() {
 
   async function saveCapture() {
     saveB.disabled = true;
-    const id = d.editingId || uid(), now = Date.now();
-    const old = S.inbox.find(x => x.id === id);
+    let id = d.editingId || uid();
+    const now = Date.now(), old = S.inbox.find(x => x.id === id);
+    /* The idea being edited went in the bin meanwhile: keep this version as a new idea, or let it go. */
+    if (d.editingId && !old) {
+      if (!confirm("This idea was put in the bin while you were editing it.\n\nOK pins your version as a new idea. Cancel throws these changes away.")) {
+        await resetDraft(); toast("Changes thrown away"); render(); return;
+      }
+      d.editingId = null; id = uid();
+    }
     const item = { id, created: old ? old.created : now, updated: now, text: d.text.trim(), w: d.w, h: d.h,
       strokes: d.strokes, hasSketch: d.strokes.length > 0, hasPhoto: d.hasPhoto };
     try {
@@ -681,9 +689,52 @@ async function backupDialog() {
   dlg.showModal();
 }
 
+/* ---------- one tab at a time ---------- */
+/* Two open tabs would each save their own copy over the other's. So a second tab asks first, and the tab
+   that hands over saves what it has and steps aside. */
+const TAB = { id: uid(), ch: "BroadcastChannel" in window ? new BroadcastChannel("krak-tab") : null, active: false };
+function tabCover(msg, button, onclick) {
+  let el = $("#tabCover");
+  if (!el) { el = h("div", { id: "tabCover", class: "tab-cover", role: "alertdialog", "aria-modal": "true" }); document.body.append(el); }
+  el.replaceChildren(h("div", { class: "tab-card" }, h("h2", null, "KRAK! is open in another tab"), h("p", null, msg), h("button", { class: "stamp", onclick }, button)));
+}
+function claimTab() {
+  if (!TAB.ch) { TAB.active = true; return Promise.resolve(); }
+  TAB.ch.onmessage = async e => {
+    const m = e.data || {};
+    if (m.from === TAB.id) return;
+    if (m.t === "hello" && TAB.active) TAB.ch.postMessage({ t: "here", from: TAB.id });
+    if (m.t === "takeover" && TAB.active) {
+      TAB.active = false;
+      if (screenCleanup) { screenCleanup(); screenCleanup = null; }
+      await flushDraft();
+      TAB.ch.postMessage({ t: "released", from: TAB.id });
+      tabCover("Your work here was saved, and KRAK! carries on in the other tab.", "USE IT HERE INSTEAD", () => location.reload());
+    }
+  };
+  return new Promise(resolve => {
+    let answered = false;
+    const listen = e => { if ((e.data || {}).t === "here") answered = true; };
+    TAB.ch.addEventListener("message", listen);
+    TAB.ch.postMessage({ t: "hello", from: TAB.id });
+    setTimeout(() => {
+      TAB.ch.removeEventListener("message", listen);
+      if (!answered) { TAB.active = true; resolve(); return; }
+      tabCover("Using two tabs at once could lose work, so KRAK! runs in one at a time.", "TAKE OVER HERE", () => {
+        const done = () => { TAB.ch.removeEventListener("message", got); clearTimeout(t); $("#tabCover").remove(); TAB.active = true; resolve(); };
+        const got = e => { if ((e.data || {}).t === "released") done(); };
+        TAB.ch.addEventListener("message", got);
+        TAB.ch.postMessage({ t: "takeover", from: TAB.id });
+        const t = setTimeout(done, 1500);   // the other tab was closed or stuck: carry on anyway
+      });
+    }, 350);
+  });
+}
+
 /* ---------- start ---------- */
 (async function start() {
   await DB.open();
+  await claimTab();
   $("#storageWarn").hidden = !DB.mem;
   S.projects = (await DB.get("kv", "projects")) || [];
   S.inbox = (await DB.get("kv", "inbox")) || [];
