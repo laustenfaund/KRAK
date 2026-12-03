@@ -38,14 +38,66 @@ async function createPanel(p, rw, rh, name) {
 /* ---------- the flattened panel: what goes on a page ---------- */
 /* Every visible sheet except rough ones, on paper. The layered panel is always kept, so it can still be fixed;
    the flat image is remade whenever the panel editor closes. */
-function flatStroke(ctx, st) {
+/* ---------- applicators: how a stroke is laid down ---------- */
+/* A stroke's k says which: nib (older strokes have none), brush, pencil, marker or spray. Erasing always uses the nib's shape. */
+const APPLICATORS = [
+  { k: "nib", art: "nib", label: "nib pen" }, { k: "brush", art: "brush", label: "brush" }, { k: "pencil", art: "pencil", label: "pencil" },
+  { k: "marker", art: "marker", label: "marker" }, { k: "spray", art: "airbrush", label: "airbrush" },
+];
+function penWidth(st, pr) {
+  const s = st.s;
+  if (st.e) return s * (0.6 + 0.4 * pr);
+  if (st.k === "brush") return s * (0.08 + 1.5 * pr * pr);   // hair-thin when light, fat when pressed
+  if (st.k === "pencil") return s * (0.55 + 0.35 * pr);
+  if (st.k === "marker" || st.k === "spray") return s;
+  return s * (0.25 + 0.95 * pr);
+}
+/* Marker and pencil are see-through, so each stroke is drawn as one path: it doesn't darken where it crosses itself. */
+const wholePath = st => !st.e && (st.k === "marker" || st.k === "pencil");
+const rnd = n => { const x = Math.sin(n) * 43758.5453; return x - Math.floor(x); };
+const grains = new Map();
+function pencilGrain(color) {
+  if (grains.has(color)) return grains.get(color);
+  const c = document.createElement("canvas"); c.width = c.height = 64;
+  const x = c.getContext("2d"); x.fillStyle = color; x.fillRect(0, 0, 64, 64);
+  const d = x.getImageData(0, 0, 64, 64);
+  for (let i = 0; i < 4096; i++) d.data[i * 4 + 3] = rnd(i * 1.7 + 3) > 0.32 ? Math.round(150 + 105 * rnd(i * 3.1)) : 0;
+  x.putImageData(d, 0, 0);
+  const pat = x.createPattern(c, "repeat"); grains.set(color, pat); return pat;
+}
+function sprayAt(ctx, st, color, q, prev) {
+  ctx.fillStyle = color; ctx.globalAlpha = 0.28;
+  const R = st.s * (0.35 + 0.65 * q[2]), n = Math.round(6 + 20 * q[2]), dot = Math.max(0.6, st.s * 0.035);
+  const steps = prev ? Math.max(1, Math.ceil(Math.hypot(q[0] - prev[0], q[1] - prev[1]) / Math.max(1, R * 0.5))) : 1;
+  for (let s = 1; s <= steps; s++) {
+    const t = s / steps, cx = prev ? prev[0] + (q[0] - prev[0]) * t : q[0], cy = prev ? prev[1] + (q[1] - prev[1]) * t : q[1], seed = cx * 12.9898 + cy * 78.233;
+    for (let j = 0; j < n; j++) {
+      const ang = rnd(seed + j) * Math.PI * 2, rad = R * Math.sqrt(rnd(seed + j * 1.37 + 5));
+      ctx.beginPath(); ctx.arc(cx + Math.cos(ang) * rad, cy + Math.sin(ang) * rad, dot, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+/* One piece of a stroke, for the applicators that can be laid down as the pen moves. */
+function paintSeg(ctx, st, color, a, b) {
   ctx.globalCompositeOperation = st.e ? "destination-out" : "source-over";
-  ctx.strokeStyle = ctx.fillStyle = st.c; ctx.lineCap = ctx.lineJoin = "round";
-  st.p.forEach((q, i) => {
-    if (!i) { ctx.beginPath(); ctx.arc(q[0], q[1], penWidth(st, q[2]) / 2, 0, Math.PI * 2); ctx.fill(); return; }
-    const a = st.p[i - 1]; ctx.lineWidth = penWidth(st, (a[2] + q[2]) / 2);
-    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(q[0], q[1]); ctx.stroke();
-  });
+  if (!st.e && st.k === "spray") { sprayAt(ctx, st, color, b, a); return; }
+  ctx.strokeStyle = ctx.fillStyle = color; ctx.lineCap = ctx.lineJoin = "round";
+  if (!a) { ctx.beginPath(); ctx.arc(b[0], b[1], penWidth(st, b[2]) / 2, 0, Math.PI * 2); ctx.fill(); return; }
+  ctx.lineWidth = penWidth(st, (a[2] + b[2]) / 2);
+  ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+}
+function paintStroke(ctx, st, color) {
+  const p = st.p; if (!p.length) return;
+  if (wholePath(st)) {
+    ctx.save(); ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = st.k === "marker" ? 0.55 : 0.85;
+    ctx.strokeStyle = ctx.fillStyle = st.k === "pencil" ? pencilGrain(color) : color; ctx.lineCap = ctx.lineJoin = "round";
+    const w = penWidth(st, p.reduce((m, q) => m + q[2], 0) / p.length);
+    if (p.length === 1) { ctx.beginPath(); ctx.arc(p[0][0], p[0][1], w / 2, 0, Math.PI * 2); ctx.fill(); }
+    else { ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(p[0][0], p[0][1]); for (let i = 1; i < p.length; i++) ctx.lineTo(p[i][0], p[i][1]); ctx.stroke(); }
+    ctx.restore(); return;
+  }
+  p.forEach((q, i) => paintSeg(ctx, st, color, i ? p[i - 1] : null, q));
   ctx.globalCompositeOperation = "source-over";
 }
 async function renderPanelFlat(pn, maxLong = 1600) {
@@ -57,7 +109,7 @@ async function renderPanelFlat(pn, maxLong = 1600) {
     const lc = document.createElement("canvas"); lc.width = c.width; lc.height = c.height;
     const lx = lc.getContext("2d"); lx.scale(sc, sc);
     for (const it of l.items) {
-      if (it.t !== "img") { flatStroke(lx, it); continue; }
+      if (it.t !== "img") { paintStroke(lx, it, it.c); continue; }
       const b = await DB.get("blobs", "img:" + it.id); if (!b) continue;
       const bmp = await createImageBitmap(b);
       lx.globalCompositeOperation = "source-over"; lx.save(); lx.translate(it.cx, it.cy); lx.rotate(it.r); lx.drawImage(bmp, -it.w / 2, -it.h / 2, it.w, it.h); lx.restore();
@@ -75,8 +127,10 @@ async function getFlat(id) {
 /* Where the panel editor's back link goes: the page it was opened from, else the comic. */
 function panelBack(p) { const r = S.returnTo; S.returnTo = null; go(r || "#p/" + p.id); }
 /* Tool settings carry over from panel to panel. */
-const PT = { tool: "pen", size: { pen: 8, eraser: 40 }, ink: "ink", smooth: 3, snap: false };
-const penWidth = (st, pr) => st.s * (st.e ? 0.6 + 0.4 * pr : 0.25 + 0.95 * pr);
+const PT = { tool: "pen", kind: "nib", size: { nib: 8, brush: 14, pencil: 5, marker: 22, spray: 40, eraser: 40 }, ink: "ink", custom: [], smooth: 3, snap: false };
+/* The ink in use: one of the three jars, or a mixed colour (#rrggbb). */
+const inkColor = () => { const i = INKS.find(x => x.id === PT.ink); return i ? i.color : /^#[0-9a-f]{6}$/i.test(PT.ink) ? PT.ink : INKS[0].color; };
+const sizeKey = () => PT.tool === "eraser" ? "eraser" : PT.kind;
 
 /* Keep PNG/WebP/GIF as PNG (line art often has transparency); photos as JPEG. */
 async function shrinkPicture(file, max) {
@@ -191,14 +245,8 @@ function panelEditor(sec, p, pn) {
     if (!c) { c = document.createElement("canvas"); c.width = pn.w; c.height = pn.h; layerC.set(l.id, c); }
     return c;
   }
-  function seg(ctx, l, st, a, b) {
-    ctx.globalCompositeOperation = st.e ? "destination-out" : "source-over";
-    ctx.strokeStyle = ctx.fillStyle = l.rough ? ROUGH_INK : st.c; ctx.lineCap = ctx.lineJoin = "round";
-    if (!a) { ctx.beginPath(); ctx.arc(b[0], b[1], penWidth(st, b[2]) / 2, 0, Math.PI * 2); ctx.fill(); return; }
-    ctx.lineWidth = penWidth(st, (a[2] + b[2]) / 2);
-    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
-  }
-  function drawStroke(ctx, l, st) { st.p.forEach((q, i) => seg(ctx, l, st, i ? st.p[i - 1] : null, q)); ctx.globalCompositeOperation = "source-over"; }
+  const seg = (ctx, l, st, a, b) => paintSeg(ctx, st, l.rough ? ROUGH_INK : st.c, a, b);
+  const drawStroke = (ctx, l, st) => paintStroke(ctx, st, l.rough ? ROUGH_INK : st.c);
   function drawPicture(ctx, it, bmp) {
     ctx.globalCompositeOperation = "source-over";
     ctx.save(); ctx.translate(it.cx, it.cy); ctx.rotate(it.r); ctx.drawImage(bmp, -it.w / 2, -it.h / 2, it.w, it.h); ctx.restore();
@@ -240,7 +288,7 @@ function panelEditor(sec, p, pn) {
     ctx.imageSmoothingQuality = "high";
     for (const l of pn.layers) if (l.visible) { ctx.globalAlpha = l.opacity; ctx.drawImage(layerCanvas(l), 0, 0); }
     ctx.globalAlpha = 1;
-    if (act && act.kind === "draw" && act.snap && act.st.p.length) {
+    if (act && act.kind === "draw" && act.preview && act.st.p.length) {
       const st = act.st, pv = { ...st, c: st.e ? "rgba(120,120,120,.5)" : st.c, e: undefined };
       drawStroke(ctx, act.l.rough && !st.e ? act.l : { rough: false }, pv);
     }
@@ -250,10 +298,16 @@ function panelEditor(sec, p, pn) {
     if (PT.tool === "guides" && pn.persp.mode) drawGuideHandles(ctx);
     if (PT.tool === "move" && sel) drawSelection(ctx);
     if (hover && (PT.tool === "pen" || PT.tool === "eraser") && !spaceDown && (!act || act.kind === "draw")) {
-      const r = Math.max(1.5, (PT.tool === "eraser" ? PT.size.eraser : PT.size.pen * 0.85) / 2 * view.s);
-      ctx.beginPath(); ctx.arc(hover[0], hover[1], r, 0, Math.PI * 2);
-      ctx.lineWidth = 3; ctx.strokeStyle = "rgba(255,255,255,.85)"; ctx.stroke();
-      ctx.lineWidth = 1; ctx.strokeStyle = "#141110"; ctx.stroke();
+      /* A dark ring with a light core, plus four ticks outside it, so it shows on paper, ink and the table alike. */
+      const er = PT.tool === "eraser", w = er ? PT.size.eraser : penWidth({ s: PT.size[PT.kind], k: PT.kind }, 0.6);
+      const r = Math.max(3, w / 2 * view.s), [x, y] = hover;
+      const ring = (lw, col) => {
+        ctx.lineWidth = lw; ctx.strokeStyle = col; ctx.setLineDash(er ? [5, 4] : []);
+        ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+        ctx.beginPath(); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.moveTo(x + dx * (r + 4), y + dy * (r + 4)); ctx.lineTo(x + dx * (r + 13), y + dy * (r + 13)); } ctx.stroke();
+      };
+      ctx.lineCap = "round"; ring(5, "rgba(10,8,7,.9)"); ring(2, "#F0E8D6");
+      if (!er) { ctx.beginPath(); ctx.arc(x, y, 3.2, 0, Math.PI * 2); ctx.fillStyle = "#F0E8D6"; ctx.fill(); ctx.beginPath(); ctx.arc(x, y, 2.2, 0, Math.PI * 2); ctx.fillStyle = activeLayer().rough ? ROUGH_INK : inkColor(); ctx.fill(); }
     }
   }
 
@@ -347,7 +401,9 @@ function panelEditor(sec, p, pn) {
     const src = a.snap ? a.raw : a.st.p, last = src[src.length - 1];
     if (last && Math.hypot(q[0] - last[0], q[1] - last[1]) < 0.8) return;
     if (a.snap) { a.raw.push(q); resnap(a); kick(); return; }
-    a.st.p.push(q); seg(layerCanvas(a.l).getContext("2d"), a.l, a.st, last || null, q); kick();
+    a.st.p.push(q);
+    if (!a.preview) seg(layerCanvas(a.l).getContext("2d"), a.l, a.st, last || null, q);
+    kick();
   }
   function feed(a, u, pr) {
     const f = 1 - PT.smooth * 0.088;
@@ -370,9 +426,9 @@ function panelEditor(sec, p, pn) {
     const l = activeLayer();
     if (!l.visible) { toast("This sheet is hidden. Show it to draw on it."); return false; }
     pushUndo();
-    const ink = INKS.find(i => i.id === PT.ink) || INKS[0];
-    act = { kind: "draw", id: e.pointerId, l, sm: u.slice(), raw: [], dir: null, snap: PT.snap && !eraser,
-      st: { t: "s", c: ink.color, s: eraser ? PT.size.eraser : PT.size.pen, e: eraser || undefined, p: [] } };
+    const st = { t: "s", c: inkColor(), s: eraser ? PT.size.eraser : PT.size[PT.kind], e: eraser || undefined, k: eraser || PT.kind === "nib" ? undefined : PT.kind, p: [] };
+    const snap = PT.snap && !eraser;
+    act = { kind: "draw", id: e.pointerId, l, sm: u.slice(), raw: [], dir: null, snap, preview: snap || wholePath(st), st };
     feed(act, u, pres(e));
     return true;
   }
@@ -380,7 +436,7 @@ function panelEditor(sec, p, pn) {
     if (PT.smooth && a.lastRaw) for (let i = 1; i <= 4; i++) {
       const t = i / 4; put(a, [a.sm[0] + (a.lastRaw[0] - a.sm[0]) * t, a.sm[1] + (a.lastRaw[1] - a.sm[1]) * t, a.lastPr]);
     }
-    if (a.snap) drawStroke(layerCanvas(a.l).getContext("2d"), a.l, a.st);
+    if (a.preview) drawStroke(layerCanvas(a.l).getContext("2d"), a.l, a.st);
     if (a.st.p.length) { a.l.items.push(a.st); changed(); } else { undo.pop(); syncBtns(); }
   }
 
@@ -506,7 +562,8 @@ function panelEditor(sec, p, pn) {
     else if (k === "v") setTool("move");
     else if (k === "g") setTool("guides");
     else if (k === "s") { PT.snap = !PT.snap; drawTools(); toast(PT.snap ? "Snap on" : "Snap off"); }
-    else if (k === "[" || k === "]") { const t = PT.tool === "eraser" ? "eraser" : "pen"; PT.size[t] = clamp(Math.round(PT.size[t] * (k === "]" ? 1.25 : 0.8)) || 1, 1, 200); drawTools(); kick(); }
+    else if (k >= "1" && k <= "5") { PT.tool = "pen"; PT.kind = APPLICATORS[+k - 1].k; sel = null; drawTools(); kick(); }
+    else if (k === "[" || k === "]") { const t = sizeKey(); PT.size[t] = clamp(Math.round(PT.size[t] * (k === "]" ? 1.25 : 0.8)) || 1, 1, 200); drawTools(); kick(); }
     else if ((k === "delete" || k === "backspace") && PT.tool === "move" && selItem()) { e.preventDefault(); deleteSelected(); }
     else if (k === "?") shortcutsDialog();
   }
@@ -576,9 +633,30 @@ function panelEditor(sec, p, pn) {
       paintLayer(l); PT.tool = "move"; sel = id; drawTools(); changed();
     } catch (e) { toast("That picture couldn't be opened."); }
   }
+  /* The three jars, the colours you've mixed (the last 8), and a jar to mix a new one. */
+  const mixIn = h("input", { type: "color", hidden: true, onchange: () => {
+    const c = mixIn.value.toLowerCase();
+    PT.custom = [c, ...PT.custom.filter(x => x !== c)].slice(0, 8); PT.ink = c;
+    DB.put("kv", "inks", PT.custom).catch(() => {}); drawTools(); kick();
+  } });
+  function inkJars() {
+    const jar = (label, pressed, lid, pot, onclick) => h("button", { class: "jar", title: label, "aria-label": label, "aria-pressed": String(pressed), onclick },
+      h("span", { class: "lid", style: `background:${lid}` }), h("span", { class: "pot", style: `background:${pot}` }));
+    const mixed = PT.custom.includes(PT.ink);
+    return h("div", { class: "stack", style: "gap:4px" },
+      h("div", { class: "jars", style: "flex-wrap:wrap" },
+        INKS.map(i => jar(i.label, PT.ink === i.id, i.lid, i.pot, () => { PT.ink = i.id; drawTools(); kick(); })),
+        PT.custom.map(c => jar("Mixed colour " + c, PT.ink === c, "#2A2522", `linear-gradient(90deg, rgba(0,0,0,.25), transparent 40%, rgba(0,0,0,.25)), ${c}`, () => { PT.ink = c; drawTools(); kick(); })),
+        h("button", { class: "jar", title: "Mix a new colour", "aria-label": "Mix a new colour", onclick: () => { mixIn.value = /^#/.test(PT.ink) ? PT.ink : "#7a4a2a"; mixIn.click(); } },
+          h("span", { class: "lid", style: "background:#2A2522" }), h("span", { class: "pot", style: "background:conic-gradient(#9A4136, #B8973E, #6B7A3A, #4F7484, #6B4E7A, #9A4136); display:flex; align-items:center; justify-content:center; color:#F0E8D6; font-size:20px; line-height:1" }, "+"))),
+      mixed ? h("button", { class: "link", style: "min-height:32px; font-size:15px", onclick: () => {
+        PT.custom = PT.custom.filter(x => x !== PT.ink); PT.ink = "ink"; DB.put("kv", "inks", PT.custom).catch(() => {}); drawTools(); kick();
+      } }, "pour this colour out") : null,
+      mixIn);
+  }
   function drawTools() {
     const tb = (id, a, label, key) => h("button", { class: "tool", "aria-pressed": String(PT.tool === id), title: `${label} (${key})`, onclick: () => setTool(id) }, art(a), label);
-    const sizeT = PT.tool === "eraser" ? "eraser" : "pen";
+    const sizeT = sizeKey();
     const dotOf = v => Math.max(3, Math.min(30, v * 0.6));
     const sizeDot = h("i", { style: "display:inline-block; border-radius:50%; background:var(--cream); vertical-align:middle" });
     const showDot = () => { const d = dotOf(PT.size[sizeT]); sizeDot.style.width = sizeDot.style.height = d + "px"; };
@@ -588,11 +666,12 @@ function panelEditor(sec, p, pn) {
     const smoothIn = h("input", { type: "range", min: "0", max: "10", value: PT.smooth, "aria-label": "Steady hand", oninput: () => { PT.smooth = +smoothIn.value; } });
     tools.replaceChildren(
       h("span", { class: "tag" }, "TOOLS"),
-      tb("pen", "nib", "nib pen", "B"), tb("eraser", "eraser", "eraser", "E"), tb("move", "knife", "knife · move pictures", "V"), tb("guides", "ruler", "ruler · perspective", "G"),
+      APPLICATORS.map((ap, i) => h("button", { class: "tool", "aria-pressed": String(PT.tool === "pen" && PT.kind === ap.k), title: `${ap.label} (${i + 1})`,
+        onclick: () => { PT.tool = "pen"; PT.kind = ap.k; sel = null; drawTools(); kick(); } }, art(ap.art), ap.label)),
+      tb("eraser", "eraser", "eraser", "E"), tb("move", "knife", "knife · move pictures", "V"), tb("guides", "ruler", "ruler · perspective", "G"),
       (PT.tool === "pen" || PT.tool === "eraser") ? h("div", { class: "part" },
         h("label", null, h("span", null, PT.tool === "eraser" ? "eraser size " : "line weight ", sizeDot), sizeIn),
-        PT.tool === "pen" ? h("div", { class: "jars" }, INKS.map(i => h("button", { class: "jar", title: i.label, "aria-label": i.label, "aria-pressed": String(PT.ink === i.id),
-          onclick: () => { PT.ink = i.id; drawTools(); } }, h("span", { class: "lid", style: `background:${i.lid}` }), h("span", { class: "pot", style: `background:${i.pot}` })))) : null,
+        PT.tool === "pen" ? inkJars() : null,
         h("label", null, "steady hand", smoothIn),
         h("button", { class: "switch", "aria-pressed": String(PT.snap), title: "Snap lines to the ruler: toward the vanishing points, or level and upright (S)", onclick: () => { PT.snap = !PT.snap; drawTools(); } },
           h("span", { class: "track", "aria-hidden": "true" }, h("span", { class: "knob" })), "snap to ruler")) : null,
@@ -671,6 +750,7 @@ function panelEditor(sec, p, pn) {
       h("button", { class: "link", title: "Zoom in (Ctrl +)", "aria-label": "Zoom in", style: "font-size:24px", onclick: () => zoomAt(center(), 1.25) }, "+")),
     h("button", { class: "link", title: "Keyboard shortcuts (?)", onclick: shortcutsDialog }, "keys"));
   sec.replaceChildren(header, h("div", { class: "ped-body" }, tools, h("div", { class: "ped-center" }, stage, foot), layersBox));
+  DB.get("kv", "inks").then(list => { if (Array.isArray(list)) { PT.custom = list.filter(c => /^#[0-9a-f]{6}$/i.test(c)).slice(0, 8); drawTools(); } }).catch(() => {});
   drawTools(); drawLayers(); paintAll();
   resizeObs.observe(stage);
 
@@ -689,7 +769,7 @@ function panelEditor(sec, p, pn) {
 
 function shortcutsDialog() {
   const dlg = $("#dlg");
-  const rows = [["B", "Nib pen"], ["E", "Eraser (press again for the pen)"], ["V", "Knife: move pictures"], ["G", "Ruler: perspective"], ["S", "Snap to ruler on / off"],
+  const rows = [["1 – 5", "Nib pen, brush, pencil, marker, airbrush"], ["B", "Back to the last pen"], ["E", "Eraser (press again for the pen)"], ["V", "Knife: move pictures"], ["G", "Ruler: perspective"], ["S", "Snap to ruler on / off"],
     ["[  ]", "Lighter / heavier line, or smaller / bigger eraser"], ["Ctrl Z", "Undo"], ["Ctrl Shift Z  or  Ctrl Y", "Redo"], ["Space + drag", "Pan"],
     ["Ctrl +  /  Ctrl −", "Zoom in / out"], ["Ctrl 0", "Fit the panel"], ["Ctrl V", "Paste a picture onto the selected sheet"], ["Delete", "Put the selected picture in the bin"], ["?", "This list"]];
   dlg.onclose = null;

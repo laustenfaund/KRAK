@@ -42,6 +42,9 @@ const ART = {
   nib: T('<polygon points="2,11 22,7 26,11 22,15" fill="#B5B9BD"/><line x1="4" y1="11" x2="22" y2="11" stroke="#555" stroke-width="1"/><rect x="26" y="7" width="12" height="8" fill="#7D8287"/><rect x="38" y="6" width="126" height="10" rx="5" fill="#141110"/>'),
   eraser: T('<path d="M8,12 C8,4 30,3 44,6 C58,9 62,18 46,19 C30,20 8,20 8,12 Z" fill="#7E7E7C"/><path d="M16,10 C24,8 34,9 40,11" stroke="#666664" stroke-width="1.5" fill="none"/>'),
   ruler: T('<rect x="2" y="4" width="162" height="14" fill="rgba(180,205,215,0.45)" stroke="#7FA3B3" stroke-width="1"/><path d="M12,4 v6 M22,4 v4 M32,4 v6 M42,4 v4 M52,4 v6 M62,4 v4 M72,4 v6 M82,4 v4 M92,4 v6 M102,4 v4 M112,4 v6 M122,4 v4 M132,4 v6 M142,4 v4 M152,4 v6" stroke="#34505C" stroke-width="1"/>'),
+  brush: T('<path d="M2,11 C10,6 18,5 26,6 L26,16 C18,17 10,16 2,11 Z" fill="#141110"/><rect x="26" y="6" width="16" height="10" fill="#A3A8AC"/><path d="M42,6 L164,8.5 L164,13.5 L42,16 Z" fill="#6E3028"/>'),
+  marker: T('<rect x="4" y="8" width="10" height="6" rx="1" fill="#141110"/><rect x="14" y="5" width="22" height="12" fill="#5A5247"/><rect x="36" y="4" width="118" height="14" rx="4" fill="#DCD3C0" stroke="#5A5247" stroke-width="1"/><rect x="136" y="4" width="26" height="14" rx="4" fill="#141110"/>'),
+  airbrush: T('<rect x="2" y="9" width="14" height="4" fill="#7D8287"/><rect x="16" y="6" width="40" height="10" rx="5" fill="#A3A8AC" stroke="#5A5247" stroke-width="1"/><rect x="30" y="0" width="12" height="7" rx="2" fill="#5A5247"/><rect x="56" y="8" width="100" height="6" rx="3" fill="#7D8287"/><circle cx="4" cy="11" r="1.2" fill="#DCD3C0"/><circle cx="1" cy="8" r="0.8" fill="#DCD3C0"/><circle cx="1.5" cy="14" r="0.8" fill="#DCD3C0"/>'),
   knife: T('<polygon points="2,11 26,6 26,16" fill="#CDD0D3" stroke="#7D8287" stroke-width="1"/><rect x="26" y="6" width="10" height="10" fill="#7D8287"/><rect x="36" y="6" width="110" height="10" rx="2" fill="#A3A8AC"/><path d="M46,6 v10 M54,6 v10 M62,6 v10 M70,6 v10" stroke="#7D8287" stroke-width="1"/>'),
   undo: '<svg viewBox="0 0 22 18" width="22" height="18" aria-hidden="true"><path d="M8,3 L3,8 L8,13 M3,8 C10,8 17,8 19,15" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round"/></svg>',
   redo: '<svg viewBox="0 0 22 18" width="22" height="18" aria-hidden="true"><path d="M14,3 L19,8 L14,13 M19,8 C12,8 5,8 3,15" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round"/></svg>',
@@ -593,7 +596,7 @@ function cleanProject(p) {
     pages: Array.isArray(p.pages) ? p.pages.filter(x => typeof x === "string") : [] };
 }
 const cleanStrokes = list => list.filter(st => st && typeof st.c === "string" && num(st.s, 0, 400) && Array.isArray(st.p))
-  .map(st => ({ c: st.c, s: st.s, e: st.e ? true : undefined, p: st.p.filter(q => Array.isArray(q) && q.length === 3 && q.every(n => typeof n === "number" && isFinite(n))) }));
+  .map(st => ({ c: st.c, s: st.s, e: st.e ? true : undefined, k: ["brush", "pencil", "marker", "spray"].includes(st.k) ? st.k : undefined, p: st.p.filter(q => Array.isArray(q) && q.length === 3 && q.every(n => typeof n === "number" && isFinite(n))) }));
 function cleanPanel(pn, projectId) {
   if (!pn || typeof pn.id !== "string" || !num(pn.w, 1, 10000) || !num(pn.h, 1, 10000) || !Array.isArray(pn.layers) || !pn.layers.length) return null;
   const layers = pn.layers.slice(0, MAX_LAYERS).filter(l => l && typeof l.id === "string" && Array.isArray(l.items)).map((l, i) => ({

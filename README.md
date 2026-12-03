@@ -62,6 +62,12 @@ Words used in the app: pin to inbox, toss it, back to the sketchbook, pin it bac
 - **Flattening** is automatic: the page shows each panel's visible sheets, rough sheets left out. The layered panel is always kept, so **draw on this panel** still opens every sheet.
 - Fingers never draw anywhere in KRAK! (only a pen or a mouse).
 
+## Applicators, colours, cursor (2026-12-03)
+
+- Five applicators in the panel editor: **nib pen**, **brush** (hair-thin when light, fat when pressed), **pencil** (grainy, see-through), **marker** (flat, see-through) and **airbrush** (soft spray). Keys 1–5 pick them; each keeps its own size.
+- **Colour**: the three ink jars, plus a jar with **+** that mixes any colour. Mixed colours are kept (the last 8) as jars; **pour this colour out** removes one.
+- The pen cursor is a dark ring with a light core and four ticks, with a dot of the current ink, so it shows on paper, ink and the table.
+
 ## Notes for development
 
 - No build step. Plain `index.html`, `app.js`, `sw.js`.
